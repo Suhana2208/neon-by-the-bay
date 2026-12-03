@@ -55,6 +55,7 @@ Press **Esc** or the red X to close the game window.
 | `lesson2_car.py` | Cars you get into and drive, a speedometer | classes, `self`, methods, lists, `for` loops, f-strings |
 | `lesson3_city.py` | A random city, crashes, cash, a timed delivery job | `range()`, `random`, return values, mission state, timers |
 | `lesson4_alive.py` | Traffic that drives itself, people with faces (men and women) who walk, run from danger and fall over, sound effects, an engine that revs, a 3-station car radio | your own modules, game AI, state machines, angles with `atan2`, inheritance, sound |
+| `lesson5_shops.py` | Choose Maya or Leo, realistic buildings with shop doors, walk into shops and buy things, people who step aside and talk, police with a siren who shout and say "Busted!" | textures drawn with PIL, `combine()`, Buttons and menus, more AI states, teleporting |
 
 Lesson 4 uses two helper modules:
 
@@ -78,11 +79,11 @@ R radio station · H horn · G switch between male and female (on foot) · M mut
 Lesson 4 already uses **game AI**: rules and states that make traffic and people act on their own.
 The next lessons go further:
 
-- **Lesson 5:** police that chase you using **pathfinding** (the A* algorithm), wanted stars, getting busted
-- **Lesson 6:** **machine learning**: a small neural network learns to drive a car around the city by itself
+- **Lesson 6:** smarter police using **pathfinding** (the A* algorithm)
+- **Lesson 7:** **machine learning**: a small neural network learns to drive a car around the city by itself
   (neuroevolution, which trains by trial and error, generation after generation)
-- **Lesson 7:** saving your game to a file (`json`)
-- **Lesson 8:** turning the game into a `.exe` to share with friends
+- **Lesson 8:** saving your game to a file (`json`)
+- **Lesson 9:** turning the game into a `.exe` to share with friends
 
 ---
 

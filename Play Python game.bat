@@ -6,5 +6,5 @@ if not exist ".venv\Scripts\python.exe" (
   python -m venv .venv
   .venv\Scripts\python -m pip install -r requirements.txt
 )
-.venv\Scripts\python lesson4_alive.py
+.venv\Scripts\python lesson5_shops.py
 if errorlevel 1 pause

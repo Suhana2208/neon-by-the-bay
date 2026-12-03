@@ -47,14 +47,27 @@ kbd{font:600 13px Rubik,sans-serif;min-width:30px;text-align:center;padding:3px 
 #touch[hidden]{display:none}#touch div{display:flex;gap:10px;pointer-events:auto}
 #touch button{width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(25,14,10,.45);color:#fff;font:800 20px Rubik,sans-serif;touch-action:none}
 #fade{position:fixed;inset:0;z-index:4;background:#000;opacity:0;pointer-events:none}
+#name{font-weight:800;font-size:15px;margin-top:2px}
+.bub{position:fixed;transform:translate(-50%,-100%);background:#fff;color:#2a1712;font:600 13px Rubik,sans-serif;padding:4px 10px;border-radius:10px;white-space:nowrap;pointer-events:none;z-index:2;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.bub::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:#fff}
+.bub.me{background:var(--sun)}.bub.me::after{border-top-color:var(--sun)}
+.lbl{margin:0 0 8px!important;font-weight:800;color:var(--ink)!important}
+.who,.items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.who button,.items button{font:400 14px/1.35 Rubik,sans-serif;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--mut);cursor:pointer;text-align:left}
+.who button b{display:block;font:24px/1.1 Anton,Impact,sans-serif;color:var(--ink)}
+.who button[aria-pressed=true]{border-color:var(--coral);box-shadow:inset 0 0 0 2px var(--coral)}
+.items button{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.items button b{display:block;font-weight:800;color:var(--ink)}.items .p{font:22px Anton,Impact,sans-serif;color:var(--teal)}
+.items button:disabled{opacity:.45;cursor:not-allowed}
+.who button:focus-visible,.items button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 @media(max-width:600px){#cash{font-size:32px}#stars{font-size:20px}#map{width:120px;height:120px}#job{top:auto;bottom:96px;font-size:13px}.keys{grid-template-columns:minmax(0,1fr)}}
 @media(pointer:coarse){#map{top:14px;bottom:auto;right:12px;width:110px;height:110px}#spd{bottom:96px}#hint{bottom:150px}}
 @media(prefers-reduced-motion:reduce){#stars.blink b.on{animation:none}}
 </style></head><body>
 <div id="game"></div>
-<div class="hud" id="tl"><div id="cash">$0</div><div id="stars"><b>★</b><b>★</b><b>★</b><b>★</b><b>★</b></div></div>
+<div class="hud" id="tl"><div id="cash">$0</div><div id="stars"><b>★</b><b>★</b><b>★</b><b>★</b><b>★</b></div><div id="name"></div><div id="radio"></div></div>
 <div class="hud" id="job">Waiting for a job…</div>
-<div class="hud" id="spd" hidden><div class="n">0</div><small>km/h</small><div id="hp"><i></i></div><div id="radio"></div></div>
+<div class="hud" id="spd" hidden><div class="n">0</div><small>km/h</small><div id="hp"><i></i></div></div>
 <canvas class="hud" id="map" width="360" height="360"></canvas>
 <div class="hud" id="hint"></div>
 <div class="hud" id="toast"></div>
@@ -67,16 +80,20 @@ kbd{font:600 13px Rubik,sans-serif;min-width:30px;text-align:center;padding:3px 
   <p>Greetings from</p><h1>NEON BY THE BAY</h1></div>
  <div class="body">
   <p>A pocket-sized open-world crime caper. Steal a ride, run hot deliveries across a sunny beach city, grab loose cash, and shake off the cops before they box you in.</p>
+  <p class="lbl">Who do you want to play?</p>
+  <div class="who"><button data-g="female" aria-pressed="true"><b>Maya Reyes</b>Courier. Knows every shortcut in town.</button><button data-g="male" aria-pressed="false"><b>Leo Brooks</b>Ex-surfer. Drives a little too fast.</button></div>
   <div class="keys">
    <div><kbd>W</kbd><kbd>S</kbd> drive / walk</div><div><kbd>A</kbd><kbd>D</kbd> steer / turn</div>
    <div><kbd>E</kbd> car in / out · go through doors</div><div><kbd>Space</kbd> handbrake</div>
    <div><kbd>Shift</kbd> hold to run on foot</div><div><kbd>R</kbd> change radio station</div>
-   <div><kbd>H</kbd> horn</div><div><kbd>G</kbd> switch male / female</div>
+   <div><kbd>H</kbd> horn</div><div><kbd>G</kbd> switch Maya / Leo</div>
+   <div><kbd>T</kbd> say "excuse me"</div><div><kbd>N</kbd> music on / off</div>
    <div><kbd>M</kbd> mute · <kbd>P</kbd> pause</div>
   </div>
-  <button class="go" id="start">Start driving</button>
+  <button class="go" id="start">Start</button>
   <p class="note" id="msg">Arrow keys work too. Carjacking or running people over raises your wanted level; stay out of sight to lose it.</p>
  </div></div></div>
+<div class="ov" id="shopm" hidden><div class="card"><div class="body"><h2 id="shopName" style="margin:0 0 4px;font:40px/1.1 Anton,Impact,sans-serif">Shop</h2><p>You have <b id="shopCash">$0</b>. Click or press 1 to 6 to buy. <kbd>E</kbd> or <kbd>Esc</kbd> to step away.</p><div class="items" id="items"></div><button class="go" id="shopClose">Done</button></div></div></div>
 <div class="ov" id="pause" hidden><div class="card"><div class="body"><h2 style="margin:0 0 6px;font:40px/1.1 Anton,Impact,sans-serif">Paused</h2><p>Take a breather. The cops will wait.</p><button class="go" id="resume">Resume</button></div></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -217,8 +234,9 @@ const gc={},gk=(k,f)=>gc[k]||(gc[k]=f()),mc={},mt=c=>mc[c]||(mc[c]=mat(c)),ballG
 const cyl=(a,b,h)=>gk(`c${a}/${b}/${h}`,()=>{const g=new THREE.CylinderGeometry(a,b,h,10);g.translate(0,-h/2,0);return g});  // hangs down from its top
 const cube=(w,h,d)=>gk(`b${w}/${h}/${d}`,()=>new THREE.BoxGeometry(w,h,d));
 const SKINS=[0xf1c27d,0xe0ac69,0xc68642,0x8d5524,0xffdbac,0xa0673e],HAIRS=[0x1b1b1b,0x3b2416,0x6b4423,0xc9a15a,0xb5523b],PANTS=[0x33415c,0x2b2d42,0x5c4033,0x22333b];
-function pedMesh(c,gender){const g=new THREE.Group(),fem=gender==='female',skin=mt(pick(SKINS)),hair=mt(pick(HAIRS)),pant=mt(pick(PANTS)),shirt=mt(c),dark=mt(0x222222);
- const skirt=fem&&Math.random()<.5,legM=skirt?skin:pant,u=g.userData={limbs:[],knees:[],elbows:[],gender,ph:0};g.rotation.order='YXZ';
+// o = optional fixed look {skin,hair,pant,skirt,long,beard}; anything left out is random
+function pedMesh(c,gender,o={}){const g=new THREE.Group(),fem=gender==='female',skin=mt(o.skin??pick(SKINS)),hair=mt(o.hair??pick(HAIRS)),pant=mt(o.pant??pick(PANTS)),shirt=mt(c),dark=mt(0x222222);
+ const skirt=o.skirt??(fem&&Math.random()<.5),legM=skirt?skin:pant,u=g.userData={limbs:[],knees:[],elbows:[],gender,ph:0};g.rotation.order='YXZ';
  const add=(p,ge,m,x,y,z,sx=1,sy=sx,sz=sx,sh=true)=>{const o=new THREE.Mesh(ge,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=sh;p.add(o);return o};
  const joint=(p,x,y,z)=>{const o=new THREE.Group();o.position.set(x,y,z);p.add(o);return o};
  for(const s of[-1,1]){const hip=joint(g,.1*s,.92,0);add(hip,cyl(.085,.064,.46),legM,0,0,0);              // thigh
@@ -238,9 +256,9 @@ function pedMesh(c,gender){const g=new THREE.Group(),fem=gender==='female',skin=
  add(g,ballG,skin,0,1.668,.112,.016,.028,.02,false);                                                     // nose
  add(g,cube(.042,.009,.012),mt(fem?0xc0392b:0x8e3b2f),0,1.632,.103,1,1,1,false);                         // mouth
  add(g,ballG,hair,0,1.715,-.018,.112,.1,.115);                                                           // hair on top
- if(fem){if(Math.random()<.5){add(g,cube(.21,.34,.06),hair,0,1.56,-.085);for(const s of[-1,1])add(g,cube(.03,.24,.09),hair,.1*s,1.61,-.03)}  // long hair
+ if(fem){if(o.long??Math.random()<.5){add(g,cube(.21,.34,.06),hair,0,1.56,-.085);for(const s of[-1,1])add(g,cube(.03,.24,.09),hair,.1*s,1.61,-.03)}  // long hair
   else add(g,ballG,hair,0,1.6,-.14,.05,.13,.05)}                                                          // or a ponytail
- else if(Math.random()<.25)add(g,cube(.13,.05,.03),hair,0,1.6,.09,1,1,1,false);                          // some men get a beard
+ else if(o.beard??Math.random()<.25)add(g,cube(.13,.05,.03),hair,0,1.6,.09,1,1,1,false);                          // some men get a beard
  scene.add(g);return g}
 // t = where in the stride they are, amt = how big the steps are, run = 0 (walking) to 1 (sprinting)
 function swing(m,t,amt,run=0){const u=m.userData,s=Math.sin(t)*amt,c=Math.cos(t),[hl,hr,sl,sr]=u.limbs;
@@ -270,7 +288,19 @@ for(let k=0;k<44;k++){const i=Math.floor(rnd(0,N)),j=Math.floor(rnd(0,N)),jog=Ma
   v:jog?rnd(4.2,5.4):rnd(1.7,2.5),st:'walk',x:0,z:0,h:0,timer:0,cool:rnd(0,4),door:null};
  [p.x,p.z]=perPt(p,p.t);peds.push(p)}
 const START={x:W,z:W/2+6,h:0};
-const P={x:START.x,z:START.z,h:START.h,mode:'foot',car:null,inside:null,m:pedMesh(0xff6b5b,'female')};
+// the two characters you can play
+const HEROES={female:{name:'Maya Reyes',shirt:0xff6b5b,look:{skin:0xc68642,hair:0x1b1b1b,pant:0x33415c,skirt:false,long:true}},
+ male:{name:'Leo Brooks',shirt:0x1fb5a8,look:{skin:0xe0ac69,hair:0x3b2416,pant:0x2b2d42,beard:false}}};
+const P={x:START.x,z:START.z,h:START.h,mode:'foot',car:null,inside:null,m:null,who:'female',gear:{},boost:0,boostK:1,ice:0};
+const shadeM=mat(0x111111),coneM=mat(0xd9a45b);
+// things you bought and wear: sunglasses, a cap, an ice cream in your hand
+function dress(){const u=P.m.userData;(u.gear||[]).forEach(o=>o.parent&&o.parent.remove(o));u.gear=[];
+ const put=(par,ge,m,x,y,z,sx=1,sy=sx,sz=sx)=>{const o=new THREE.Mesh(ge,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);par.add(o);u.gear.push(o);return o};
+ if(P.gear.shades){for(const s of[-1,1])put(P.m,cube(.062,.036,.014),shadeM,.042*s,1.695,.118);put(P.m,cube(.2,.012,.012),shadeM,0,1.707,.118)}
+ if(P.gear.cap){put(P.m,ballG,mt(P.gear.cap),0,1.75,-.01,.118,.07,.124);put(P.m,cube(.17,.016,.11),mt(P.gear.cap),0,1.75,.115)}
+ if(P.ice>0){const h=u.elbows[1];put(h,cyl(.035,.004,.13),coneM,0,-.2,.06);put(h,ballG,mt(0xffb3c7),0,-.19,.06,.042)}}
+function makePlayer(g){if(P.m)scene.remove(P.m);P.who=g;const h=HEROES[g];P.m=pedMesh(h.shirt,g,h.look);P.m.visible=P.mode==='foot';P.m.position.set(P.x,0,P.z);P.m.rotation.y=P.h;dress();$('name').textContent=h.name}
+makePlayer('female');
 // where the world thinks you are: your car, the shop door you went through, or you
 const ppos=()=>P.mode==='car'?P.car:P.inside?P.inside.pp:P;
 function marker(col){const g=new THREE.Group(),beam=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.2,40,20,1,true),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.3,side:THREE.DoubleSide,depthWrite:false}));
@@ -288,13 +318,37 @@ const IX=-420,IZ=-420,EXIT={x:IX,z:IZ-6},inSolids=[],shop=[],ib=batcher();
  const exitM=new THREE.MeshBasicMaterial({map:tex(128,48,g=>{g.fillStyle='#0f5132';g.fillRect(0,0,128,48);g.fillStyle='#7dffb0';g.font='bold 30px Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('EXIT',64,26)})});
  const B3=(w,h,d)=>new THREE.BoxGeometry(w,h,d),solid=(x,z,w,d)=>inSolids.push({x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2});
  for(const[w,d,x,z]of[[20.4,.2,0,7.1],[20.4,.2,0,-7.1],[.2,14.4,-10.1,0],[.2,14.4,10.1,0]]){ib.add(wallM,B3(w,4.4,d),IX+x,2.2,IZ+z);ib.add(trimM,B3(Math.max(w,.3),1.1,Math.max(d,.3)),IX+x,.55,IZ+z)}
- const ce=new THREE.Mesh(new THREE.PlaneGeometry(20.4,14.4),new THREE.MeshBasicMaterial({color:0xe8e2d4}));ce.rotation.x=Math.PI/2;ce.position.set(IX,4.4,IZ);scene.add(ce);
+ const ce=new THREE.Mesh(new THREE.PlaneGeometry(20.4,14.4),new THREE.MeshBasicMaterial({color:0xe8e2d4,map:(()=>{const t=tex(64,64,g=>{g.fillStyle='#fff';g.fillRect(0,0,64,64);g.fillStyle='#cfc8ba';g.fillRect(0,0,64,2);g.fillRect(0,0,2,64)});t.repeat.set(17,12);return t})()}));ce.rotation.x=Math.PI/2;ce.position.set(IX,4.4,IZ);scene.add(ce);
  for(const x of[-6,0,6])for(const z of[-3.5,0,3.5])ib.add(lightM,B3(2.4,.05,.5),IX+x,4.36,IZ+z);           // ceiling lights
  ib.add(woodM,B3(5,1.05,1.1),IX+6,.525,IZ+4);ib.add(shelfM,B3(5.2,.06,1.25),IX+6,1.08,IZ+4);ib.add(frameM,B3(.5,.3,.4),IX+5,1.26,IZ+4);solid(IX+6,IZ+4,5,1.1);  // counter + till
  for(const sz of[-1,2.5]){ib.add(shelfM,B3(9,1.9,.12),IX-3,.95,IZ+sz);solid(IX-3,IZ+sz,9,.9);             // two aisles of shelves
   for(const ly of[.15,.75,1.35]){ib.add(shelfM,B3(9,.05,.9),IX-3,ly,IZ+sz);
    for(const side of[-1,1])for(let x=-7.3;x<1.2;){const w=rnd(.22,.4),h=rnd(.22,.45);ib.add(pick(prodM),B3(w,h,.28),IX+x+w/2,ly+.025+h/2,IZ+sz+side*.25);x+=w+.06}}}
- ib.add(fridgeM,B3(.9,2.3,9),IX-9.5,1.15,IZ+.5);solid(IX-9.5,IZ+.5,.9,9);                                    // drinks fridges
+ // drinks fridges: dark cabinet, shelves of bottles, glass doors with frames, a light strip
+ const cab=mat(0x2a2f36),steel=mat(0xb8bec6),bottleM=[0xd7263d,0x1fb5a8,0xffd23f,0x8ac926,0xf4efe6,0xff9f1c].map(c=>mat(c));
+ ib.add(cab,B3(.9,2.4,9),IX-9.55,1.2,IZ+.5);solid(IX-9.5,IZ+.5,.9,9);ib.add(lightM,B3(.5,.04,8.8),IX-9.4,2.36,IZ+.5);
+ for(const ly of[.3,.82,1.34,1.86]){ib.add(steel,B3(.7,.03,8.8),IX-9.45,ly,IZ+.5);for(let z=-3.85;z<4.9;z+=.15)ib.add(pick(bottleM),new THREE.CylinderGeometry(.045,.05,.28,8),IX-9.35,ly+.155,IZ+z)}
+ for(let k=0;k<=6;k++)ib.add(steel,B3(.06,2.3,.06),IX-9.06,1.2,IZ-4+k*1.5);
+ const glassF=new THREE.Mesh(B3(.03,2.3,9),new THREE.MeshLambertMaterial({color:0xdff2ff,transparent:true,opacity:.2,emissive:0x9cc8ff,emissiveIntensity:.3,depthWrite:false}));glassF.position.set(IX-9.07,1.2,IZ+.5);scene.add(glassF);
+ // price tags along every shelf edge
+ const tagM=mat(0xfff7d6);for(const sz of[-1,2.5])for(const ly of[.15,.75,1.35])for(const s of[-1,1])ib.add(tagM,B3(9,.06,.02),IX-3,ly+.03,IZ+sz+s*.46);
+ // front windows letting daylight in
+ for(const s of[-1,1]){ib.add(new THREE.MeshBasicMaterial({color:0xd8ecf7}),B3(6.4,2.2,.06),IX+s*5.6,1.7,IZ-6.97);ib.add(steel,B3(6.6,.1,.1),IX+s*5.6,2.85,IZ-6.95);ib.add(steel,B3(6.6,.1,.1),IX+s*5.6,.55,IZ-6.95)}
+ // behind the counter: a wall of snacks; on the counter: coffee machine and card reader; a gum rack in front
+ ib.add(shelfM,B3(5,1.8,.4),IX+6,1.2,IZ+6.75);for(const ly of[.5,1.05,1.6])for(let x=3.7;x<8.3;){const w=rnd(.18,.32),h=rnd(.18,.34);ib.add(pick(prodM),B3(w,h,.22),IX+x+w/2,ly+h/2,IZ+6.62);x+=w+.04}
+ ib.add(cab,B3(.4,.5,.4),IX+7.8,1.36,IZ+4);ib.add(cab,B3(.12,.04,.18),IX+4.2,1.13,IZ+3.7);
+ for(let k=0;k<5;k++)ib.add(pick(prodM),B3(.11,.3,.08),IX+3.75+k*.13,.65,IZ+3.38);
+ // ice-cream freezer with tubs under the glass
+ ib.add(mat(0xf7f7f7),B3(1.2,.85,3),IX+9,.425,IZ-2);solid(IX+9,IZ-2,1.2,3);for(let k=0;k<8;k++)ib.add(pick(prodM),new THREE.CylinderGeometry(.16,.14,.12,10),IX+8.75+(k%2)*.5,.9,IZ-3.1+Math.floor(k/2)*.7);
+ const lid=new THREE.Mesh(B3(1.1,.04,2.9),new THREE.MeshLambertMaterial({color:0xcfe8ff,transparent:true,opacity:.3,depthWrite:false}));lid.position.set(IX+9,.99,IZ-2);scene.add(lid);
+ // shopping baskets and plants by the door
+ const basketM=mat(0xd7263d),potM=mat(0x9a6a43),leafM2=mat(0x3fa36b);for(let k=0;k<5;k++)ib.add(basketM,B3(.5,.16,.36),IX+3,.1+k*.17,IZ-6.2);solid(IX+3,IZ-6.2,.6,.5);
+ for(const x of[-9.2,9.2]){ib.add(potM,new THREE.CylinderGeometry(.3,.22,.5,10),IX+x,.25,IZ-6.3);for(let k=0;k<4;k++)ib.add(leafM2,new THREE.SphereGeometry(rnd(.25,.38),8,6),IX+x+rnd(-.2,.2),.75+k*.22,IZ-6.3+rnd(-.2,.2));solid(IX+x,IZ-6.3,.7,.7)}
+ // posters
+ const poster=(a,b,bg,fg)=>new THREE.MeshBasicMaterial({map:tex(128,192,g=>{g.fillStyle=bg;g.fillRect(0,0,128,192);g.fillStyle=fg;g.textAlign='center';g.font='bold 40px Arial,sans-serif';g.fillText(a,64,80);g.font='bold 22px Arial,sans-serif';g.fillText(b,64,130)})});
+ ib.add(poster('SALE','2 for $5','#d7263d','#ffd23f'),B3(1.2,1.8,.04),IX+9.97,2.4,IZ+2,-Math.PI/2);
+ ib.add(poster('ICE','CREAM $6','#ffb3c7','#2a1712'),B3(1.2,1.8,.04),IX+9.97,2.4,IZ-2,-Math.PI/2);
+ ib.add(poster('COLD','DRINKS','#1fb5a8','#ffffff'),B3(1.6,1.0,.04),IX-3,3.4,IZ-6.97);
  ib.add(frameM,B3(2.2,2.9,.1),IX,1.45,IZ-6.98);ib.add(glassM,B3(1.8,2.6,.12),IX,1.3,IZ-6.95);ib.add(exitM,B3(1.1,.38,.06),IX,3.2,IZ-6.95);
  ib.flush(false);
  const bulb=new THREE.PointLight(0xfff1d6,.8,30);bulb.position.set(IX,3.8,IZ);scene.add(bulb)}
@@ -303,9 +357,32 @@ const clerk=pedMesh(0x1fb5a8,pick(['male','female']));clerk.position.set(IX+6,0,
 for(const pts of[[[-8.3,.75],[2.5,.75],[2.5,-3],[-8.3,-3]],[[-8.3,4.4],[2,4.4],[2.5,.75],[-8.3,.75]],[[-8,-3],[1,-3],[1,-5],[-8,-5]]]){
  const m=pedMesh(pick(SHIRTS),pick(['male','female']));m.position.set(IX+pts[0][0],0,IZ+pts[0][1]);shop.push({m,pts,k:1,wait:rnd(0,3),v:rnd(1.2,1.6)})}
 function hitIn(x,z,r){if(Math.abs(x-IX)>9.7-r||Math.abs(z-IZ)>6.8-r)return true;for(const s of inSolids)if(x>s.x0-r&&x<s.x1+r&&z>s.z0-r&&z<s.z1+r)return true;return false}
+const SHOPPT={x:IX+6,z:IZ+2.5};   // stand here, in front of the counter, to buy things
+
+// ---------- speech bubbles: people (and you) say things ----------
+const bubs=[],bv=new THREE.Vector3();
+const BUMP=['Hey, watch it!','Excuse me!?','Whoa, careful!','Do you mind?','Ouch!'],SORRY=['Oh, sorry!','Pardon me','After you','Oops, my bad'],REPLY=['Sure!','No problem','Oh, go ahead','Sorry!'];
+function say(m,text,me){let b=bubs.find(b=>b.m===m);if(!b){b={m,el:document.createElement('div')};document.body.appendChild(b.el);bubs.push(b)}b.el.className='bub'+(me?' me':'');b.el.textContent=text;b.t=2.6}
+function bubTick(dt){for(let k=bubs.length;k--;){const b=bubs[k];if((b.t-=dt)<=0){b.el.remove();bubs.splice(k,1)}}}
+function bubDraw(){for(const b of bubs){bv.copy(b.m.position);bv.y+=2.1;const far=bv.distanceTo(camera.position)>35;bv.project(camera);const off=far||bv.z>1||!b.m.visible;
+ b.el.style.display=off?'none':'';if(!off){b.el.style.left=(bv.x+1)/2*innerWidth+'px';b.el.style.top=(1-bv.y)/2*innerHeight+'px'}}}
+
+// ---------- buying things at the counter ----------
+const ITEMS=[{n:'Ice cream',p:6,d:'Carry a cone for a minute'},{n:'Cola',p:4,d:'Run a bit faster for 20 s'},{n:'Energy drink',p:15,d:'Run much faster for 45 s'},
+ {n:'Sunglasses',p:40,d:'Look cool. Yours to keep'},{n:'Baseball cap',p:30,d:'A cap in a random colour'},{n:'Disguise kit',p:150,d:'Lose 2 wanted stars'}];
+function shopMenu(){$('shopName').textContent=P.inside.name;$('shopCash').textContent='$'+cash;const box=$('items');box.innerHTML='';
+ ITEMS.forEach((it,k)=>{const b=document.createElement('button');b.innerHTML=`<span><b>${k+1}. ${it.n}</b>${k===3&&P.gear.shades?'You already have these':k===5&&!wanted?'No heat on you right now':it.d}</span><span class="p">$${it.p}</span>`;
+  b.disabled=cash<it.p||(k===5&&!wanted)||(k===3&&P.gear.shades);b.onclick=()=>buy(k);box.appendChild(b)})}
+function openShop(){state='shop';$('shopm').hidden=false;shopMenu();say(clerk,pick(['Hi! What can I get you?','Welcome in!','Hey there!']));const f=$('items').querySelector('button:not(:disabled)');if(f)f.focus()}
+function closeShop(){state='play';$('shopm').hidden=true}
+function buy(k){const it=ITEMS[k];if(cash<it.p){toast('Not enough cash');return}if((k===5&&!wanted)||(k===3&&P.gear.shades))return;cash-=it.p;sfx.till();
+ if(k===0)P.ice=60;else if(k===1){P.boost=20;P.boostK=1.2}else if(k===2){P.boost=45;P.boostK=1.45}
+ else if(k===3)P.gear.shades=true;else if(k===4)P.gear.cap=pick([0xff6b5b,0x1fb5a8,0xffd23f,0x3a86ff,0x2b2d42]);
+ else{wanted=Math.max(0,wanted-2);evade=0;if(!wanted)clearCops()}
+ dress();say(clerk,pick(['Thanks!','Enjoy!','Come again!','Have a good one!']));toast(`Bought: ${it.n}`);shopMenu()}
 
 // ---------- audio: sfx, engine, siren, radio (all synthesized) ----------
-const A={ctx:null,on:true,st:1,step:0,next:0};
+const A={ctx:null,on:true,mus:true,st:1,step:0,next:0};   // mus: background music on/off (N key)
 const STATIONS=[null,
  {name:'Sunset 88.3',bpm:100,root:[57,53,48,55],q:[[0,3,7],[0,4,7],[0,4,7],[0,4,7]],kick:[0,4,8,12],snare:[4,12],hat:[2,6,10,14],bass:[0,2,4,6,8,10,12,14],lead:'arp',pad:'sawtooth'},
  {name:'Bay Bounce 101.7',bpm:88,root:[50,46,43,45],q:[[0,3,7],[0,4,7],[0,3,7],[0,4,7]],kick:[0,3,10],snare:[4,12],hat:[0,2,4,6,8,10,12,14,15],bass:[0,3,10],lead:'stab',pad:'square'},
@@ -330,7 +407,11 @@ const sfx={
  alert:()=>play(t=>{tone(440,t,.15,'sawtooth',.06);tone(330,t+.15,.28,'sawtooth',.06)}),
  bust:()=>play(t=>[392,311,233].forEach((f,i)=>tone(f,t+i*.3,i<2?.3:.7,'sawtooth',.08))),
  door:()=>play(t=>{hiss(t,.07,.25,'bandpass',1200);tone(180,t+.05,.08,'square',.05)}),
- horn:()=>play(t=>{tone(370,t,.4,'square',.06);tone(466,t,.4,'square',.06)})};
+ horn:()=>play(t=>{tone(370,t,.4,'square',.06);tone(466,t,.4,'square',.06)}),
+ till:()=>play(t=>{tone(1568,t,.08,'square',.06);tone(2093,t+.08,.3,'square',.06);hiss(t+.02,.12,.08,'highpass',5000)}),
+ whoop:()=>play(t=>{for(let k=0;k<2;k++){tone(450,t+k*.6,.3,'square',.07,null,1300);tone(1300,t+k*.6+.3,.28,'square',.07,null,450)}})};   // police "whoop whoop"
+// a real voice, using the browser's built-in text-to-speech
+function speak(text){if(!A.on||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=1.05;u.pitch=.7;speechSynthesis.speak(u)}catch(e){}}
 function sched(){const c=A.ctx,s=STATIONS[A.st];if(!s||c.state!=='running'){A.next=c.currentTime+.05;return}
  const sp=60/s.bpm/4,d=A.radio;if(A.next<c.currentTime)A.next=c.currentTime+.05;
  while(A.next<c.currentTime+.12){const t=A.next,i=A.step%16,bar=(A.step>>4)%4,r=s.root[bar],q=s.q[bar];
@@ -343,16 +424,17 @@ function sched(){const c=A.ctx,s=STATIONS[A.st];if(!s||c.state!=='running'){A.ne
   else if(s.lead==='stab'&&(i===6||i===14))for(const n of q)tone(hz(r+12+n),t,sp*.8,'square',.03,d);
   else if(s.lead==='melody'&&i%4===2&&Math.random()<.6)tone(hz(r+24+pick([0,2,4,7,9])),t,sp*3,'triangle',.06,d);
   A.next+=sp;A.step++}}
-function radioNext(){A.st=(A.st+1)%STATIONS.length;A.step=0;toast(`Radio: ${STATIONS[A.st]?STATIONS[A.st].name:'Off'}`);$('radio').textContent=STATIONS[A.st]?'♪ '+STATIONS[A.st].name:''}
+function tuneLabel(){$('radio').textContent=!A.mus?'♪ music off (N)':STATIONS[A.st]?'♪ '+STATIONS[A.st].name:'♪ radio off (R)'}
+function radioNext(){A.st=(A.st+1)%STATIONS.length;A.step=0;A.mus=true;toast(`Radio: ${STATIONS[A.st]?STATIONS[A.st].name:'Off'}`);tuneLabel()}
 function audioTick(){if(!A.ctx)return;const t=A.ctx.currentTime,car=P.mode==='car';
  A.master.gain.setTargetAtTime(A.on?.8:0,t,.05);
- A.radio.gain.setTargetAtTime(car&&STATIONS[A.st]?.5:0,t,.3);
+ A.radio.gain.setTargetAtTime(A.mus&&STATIONS[A.st]?(car?.5:.22):0,t,.3);   // music plays all the time: quieter on foot, louder in the car
  const v=car?Math.abs(P.car.v):0;A.eng.g.gain.setTargetAtTime(car?.03+v/42*.035:0,t,.1);A.eng.o.frequency.setTargetAtTime(42+v*4,t,.08);A.eng.fl.frequency.setTargetAtTime(300+v*35,t,.1);
  const pp=ppos(),near=cars.reduce((m,c)=>c.kind==='police'?Math.min(m,Math.hypot(c.x-pp.x,c.z-pp.z)):m,1e9);
  A.sir.g.gain.setTargetAtTime(clamp(1-near/140,0,1)*.05,t,.1);A.sir.o.frequency.setTargetAtTime((clock*2.5|0)%2?720:960,t,.02)}
 
 // ---------- state ----------
-let state='title',cash=0,wanted=0,evade=0,wcool=0,copT=0,bustT=0,shake=0,dayT=.16,clock=0;
+let state='title',cash=100,copSaid=false,wanted=0,evade=0,wcool=0,copT=0,bustT=0,shake=0,dayT=.16,clock=0;
 const job={stage:0,pick:null,drop:null,t:0,wait:1};
 const keys={};
 const toastEl=$('toast'),bannerEl=$('banner');let toastT=0,bannerT=0;
@@ -363,7 +445,7 @@ function nearCar(){let best=null,bd=16;for(const c of cars)if(c.kind==='parked'|
 function exitCar(){const c=P.car;if(!c)return;for(const s of[1,-1]){const x=c.x+Math.cos(c.h)*2.4*s,z=c.z-Math.sin(c.h)*2.4*s;if(!hit(x,z,.5)){P.x=x;P.z=z;break}P.x=x;P.z=z}
  P.h=c.h;if(c.kind!=='wreck')c.kind='parked';c.v=0;P.mode='foot';P.car=null;P.m.visible=true}
 function useCar(){if(state!=='play')return;if(P.mode==='car'){exitCar();sfx.door();return}
- const c=nearCar();if(!c)return;if(c.kind==='traffic'){addWanted(1);toast('Carjacked!')}c.kind='player';c.v=0;P.car=c;P.mode='car';P.m.visible=false;sfx.door();$('radio').textContent=STATIONS[A.st]?'♪ '+STATIONS[A.st].name:''}
+ const c=nearCar();if(!c)return;if(c.kind==='traffic'){addWanted(1);toast('Carjacked!')}c.kind='player';c.v=0;P.car=c;P.mode='car';P.m.visible=false;sfx.door()}
 function wreck(c){c.kind='wreck';c.m.traverse(o=>{if(o.isMesh)o.material=deadM});if(c.lights)c.lights.length=0;sfx.boom();if(P.car===c){exitCar();banner('WRECKED')}}
 // doors: E near a shop door takes you inside; E by the EXIT brings you back out
 let snap=false;const fadeEl=$('fade');
@@ -372,10 +454,10 @@ function nearDoor(){let best=null,bd=4.8;for(const d of doors){const q=(d.ox-P.x
 function enter(d){P.inside=d;inSign.material=signM[d.si];Object.assign(P,{x:IX,z:IZ-5,h:0});fade();sfx.door();toast(wanted?`Hiding in ${d.name}`:`Welcome to ${d.name}`)}
 function leave(){const d=P.inside;P.inside=null;Object.assign(P,{x:d.ox+d.nx*.6,z:d.oz+d.nz*.6,h:d.pp.h});fade();sfx.door()}
 function act(){if(state!=='play')return;
- if(P.inside){if(Math.hypot(P.x-EXIT.x,P.z-EXIT.z)<2.6)leave();else toast('The exit is by the front door');return}
+ if(P.inside){if(Math.hypot(P.x-EXIT.x,P.z-EXIT.z)<2.6)leave();else if(Math.hypot(P.x-SHOPPT.x,P.z-SHOPPT.z)<2.2)openShop();else toast('Go to the counter to buy, or the EXIT to leave');return}
  if(P.mode==='foot'){const d=nearDoor();if(d)return enter(d)}useCar()}
 function clearCops(){for(const c of cars.filter(c=>c.kind==='police'))removeCar(c)}
-function busted(){banner('BUSTED');sfx.bust();const fine=Math.min(cash,300);cash-=fine;toast(fine?`Bail paid: −$${fine}`:'Released with a warning');
+function busted(){banner('BUSTED');sfx.bust();speak('Busted!');const fine=Math.min(cash,300);cash-=fine;toast(fine?`Bail paid: −$${fine}`:'Released with a warning');
  if(P.mode==='car')exitCar();wanted=0;evade=0;bustT=0;clearCops();Object.assign(P,{x:START.x,z:START.z,h:START.h})}
 function newJob(){const a=spot();let b;do b=spot();while(Math.hypot(b.x-a.x,b.z-a.z)<170);Object.assign(job,{stage:1,pick:a,drop:b});
  mPick.position.set(a.x,0,a.z);mPick.visible=true;mDrop.visible=false;toast('New delivery job: follow the yellow beam')}
@@ -387,13 +469,31 @@ function road(c,dt,speed,greedy){const[tx,tz]=lanePt(c.ni,c.nj,c.dir),dx=tx-c.x,
 function blocked(c){const fx=Math.sin(c.h),fz=Math.cos(c.h),list=[ppos(),...cars];
  for(const o of list){if(o===c)continue;const dx=o.x-c.x,dz=o.z-c.z,a=dx*fx+dz*fz;if(a>0&&a<8&&Math.abs(dx*fz-dz*fx)<2)return true}return false}
 
+// ---------- people moving out of your way, bumping, talking ----------
+function goTo(p,x,z,next){p.st='go';p.tx=x;p.tz=z;p.next=next}
+function backToLoop(p){p.t=nearPer(p.x0,p.z0,p.x,p.z);const[x,z]=perPt(p,p.t);goTo(p,x,z,'walk')}
+function dodge(p){p.dcool=3;const dx=p.x-P.x,dz=p.z-P.z,L=Math.hypot(dx,dz)||1,fx=Math.sin(P.h),fz=Math.cos(P.h),side=Math.sign(dx*fz-dz*fx)||1;
+ let tx=p.x+fz*side*1.6,tz=p.z-fx*side*1.6;                    // step sideways, out of the line you are walking along
+ if(hit(tx,tz,.35)){tx=p.x+dx/L*1.4;tz=p.z+dz/L*1.4;if(hit(tx,tz,.35))return}
+ goTo(p,tx,tz,'back')}
+// is someone standing where you are about to step? (only counts if you'd get closer to them)
+function body(x,z){if(P.inside){for(const s of shop){const q=s.m.position,a=(q.x-x)**2+(q.z-z)**2;if(a<.36&&a<(q.x-P.x)**2+(q.z-P.z)**2)return s}return null}
+ for(const p of peds)if(p.st!=='in'&&p.st!=='down'){const a=(p.x-x)**2+(p.z-z)**2;if(a<.36&&a<(p.x-P.x)**2+(p.z-P.z)**2)return p}return null}
+function bump(o){if((o.bc||0)>clock)return;o.bc=clock+2.5;say(o.m,pick(BUMP));if(o.pts)o.wait=1.2;else dodge(o)}
+function talk(){if(P.mode!=='foot')return;say(P.m,pick(['Excuse me!','Coming through!','Hi there!','Sorry, passing!']),true);
+ if(P.inside){for(const s of shop)if(s.m.position.distanceTo(P.m.position)<4){s.wait=1.5;say(s.m,pick(REPLY))}
+  if(Math.hypot(P.x-clerk.position.x,P.z-clerk.position.z)<6)say(clerk,'Come to the counter to buy!');return}
+ for(const p of peds)if(p.st!=='in'&&p.st!=='down'&&Math.hypot(p.x-P.x,p.z-P.z)<5){dodge(p);if(Math.random()<.7)say(p.m,pick(REPLY))}}
+
 // ---------- update ----------
 function update(dt){
- clock+=dt;wcool-=dt;dayT=(dayT+dt/300)%1;
+ clock+=dt;wcool-=dt;bubTick(dt);if(P.boost>0)P.boost-=dt;if(P.ice>0&&(P.ice-=dt)<=0)dress();dayT=(dayT+dt/300)%1;
  const fw=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),tr=(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);
  if(P.mode==='foot'){const H=P.inside?hitIn:hit,run=keys.ShiftLeft||keys.ShiftRight;P.h+=tr*2.8*dt;
-  const sp=fw*(fw<0?3:run?11:6),nx=P.x+Math.sin(P.h)*sp*dt,nz=P.z+Math.cos(P.h)*sp*dt;   // jog 6 m/s, hold Shift to sprint 11 m/s
-  if(!H(nx,P.z,.4))P.x=nx;if(!H(P.x,nz,.4))P.z=nz;const r=animate(P.m,Math.abs(sp),dt);
+  const sp=fw*(fw<0?3:run?11*(P.boost>0?P.boostK:1):6),nx=P.x+Math.sin(P.h)*sp*dt,nz=P.z+Math.cos(P.h)*sp*dt;   // jog 6 m/s, hold Shift to sprint 11 m/s
+  let bp=null;if(!H(nx,P.z,.4)&&!(bp=body(nx,P.z)))P.x=nx;if(!H(P.x,nz,.4)){const b2=body(P.x,nz);if(!b2)P.z=nz;else bp=b2}
+  if(bp&&sp)bump(bp);                                    // you can't walk through people any more
+  const r=animate(P.m,Math.abs(sp),dt);
   P.m.position.set(P.x,(!P.inside&&onWalk(P.x,P.z)?.3:0)+(sp?Math.abs(Math.sin(P.m.userData.ph))*(.03+r*.06):0),P.z);P.m.rotation.set(sp>0?.04+r*.2:0,P.h,0)}
  else{const c=P.car;let v=c.v;
   if(fw>0)v+=(v<0?35:16)*dt;else if(fw<0)v-=(v>0?35:12)*dt;else v-=v*Math.min(1,.8*dt);
@@ -418,17 +518,17 @@ function update(dt){
    c.lights.forEach((l,k)=>l.visible=((clock*7|0)+k)%2===0)}
   c.m.position.set(c.x,onWalk(c.x,c.z)?.3:0,c.z);c.m.rotation.y=c.h}
  // pedestrians
- const goTo=(p,x,z,next)=>{p.st='go';p.tx=x;p.tz=z;p.next=next};
- const backToLoop=p=>{p.t=nearPer(p.x0,p.z0,p.x,p.z);const[x,z]=perPt(p,p.t);goTo(p,x,z,'walk')};
  for(const p of peds){let spd=0;
   if(p.st==='down'){p.timer-=dt;if(p.timer<=0){p.m.rotation.x=0;backToLoop(p)}continue}
   if(p.st==='in'){p.timer-=dt;if(p.timer>0)continue;const d=p.door;p.m.visible=true;p.x=d.x+d.nx*.35;p.z=d.z+d.nz*.35;p.t=d.t;goTo(p,d.px,d.pz,'walk')}   // come back out
-  if(p.st!=='flee')for(const c of cars)if(Math.abs(c.v)>8&&(c.x-p.x)**2+(c.z-p.z)**2<110){p.st='flee';p.timer=rnd(1.5,2.5);p.fh=Math.atan2(p.x-c.x,p.z-c.z);break}
+  if(p.st!=='flee')for(const c of cars)if(Math.abs(c.v)>8&&(c.x-p.x)**2+(c.z-p.z)**2<110){p.st='flee';p.timer=rnd(1.5,2.5);p.fh=Math.atan2(p.x-c.x,p.z-c.z);if(Math.random()<.3)say(p.m,pick(['Aaah!','Watch out!','Hey, slow down!']));break}
+  p.dcool=(p.dcool||0)-dt;
+  if(p.st!=='flee'&&p.next!=='back'&&p.dcool<=0&&P.mode==='foot'&&!P.inside&&(p.x-P.x)**2+(p.z-P.z)**2<2.9){dodge(p);if(Math.random()<.5)say(p.m,pick(SORRY))}   // you come close: they step aside by themselves
   if(p.st==='flee'){p.timer-=dt;spd=6.2;let moved=false;                       // run away from the car, around walls if needed
    for(const o of[0,.8,-.8,1.6,-1.6]){const a=p.fh+o,nx=p.x+Math.sin(a)*spd*dt,nz=p.z+Math.cos(a)*spd*dt;if(!hit(nx,nz,.35)){p.x=nx;p.z=nz;p.h=a;moved=true;break}}
    if(!moved)spd=0;if(p.timer<=0)backToLoop(p)}
   else if(p.st==='go'){const dx=p.tx-p.x,dz=p.tz-p.z,L=Math.hypot(dx,dz);spd=p.v;
-   if(L<.15){spd=0;if(p.next==='in'){p.st='in';p.m.visible=false;p.timer=rnd(5,15)}else p.st='walk'}
+   if(L<.15){spd=0;if(p.next==='in'){p.st='in';p.m.visible=false;p.timer=rnd(5,15)}else if(p.next==='back')backToLoop(p);else p.st='walk'}
    else{const s=Math.min(L,spd*dt);p.x+=dx/L*s;p.z+=dz/L*s;p.h=Math.atan2(dx,dz)}}
   else{spd=p.v;p.t+=spd*p.dir*dt;const[x,z,seg]=perPt(p,p.t);p.x=x;p.z=z;p.h=[Math.PI/2,0,-Math.PI/2,Math.PI][seg]+(p.dir<0?Math.PI:0);
    p.cool-=dt;if(p.cool<=0)for(const d of doorsBy[p.blk]||[])if((d.px-x)**2+(d.pz-z)**2<.6){p.cool=6;if(Math.random()<.5){p.door=d;goTo(p,d.x+d.nx*.35,d.z+d.nz*.35,'in')}break}}
@@ -448,11 +548,12 @@ function update(dt){
  for(const b of bucks){if(Math.hypot(pp.x-b.x,pp.z-b.z)<2.8){cash+=50;toast('+$50');sfx.coin();Object.assign(b,spot())}b.m.position.set(b.x,1.2+Math.sin(clock*3+b.x)*.25,b.z);b.m.rotation.y=clock*2}
  // heat
  const cops=cars.filter(c=>c.kind==='police');
- if(wanted>0){copT-=dt;if(cops.length<wanted&&copT<=0){copT=2.5;for(let t=0;t<40;t++){const i=Math.floor(rnd(0,N+1)),j=Math.floor(rnd(0,N+1)),d=Math.hypot(i*C-pp.x,j*C-pp.z);if(d>60&&d<140){makeAI('police',i,j);break}}}
+ if(wanted>0){copT-=dt;if(cops.length<wanted&&copT<=0){copT=2.5;for(let t=0;t<40;t++){const i=Math.floor(rnd(0,N+1)),j=Math.floor(rnd(0,N+1)),d=Math.hypot(i*C-pp.x,j*C-pp.z);if(d>60&&d<140){makeAI('police',i,j);sfx.whoop();break}}}
   const near=cops.reduce((m,c)=>Math.min(m,Math.hypot(c.x-pp.x,c.z-pp.z)),1e9);
+  if(!copSaid&&near<35&&!P.inside){copSaid=true;sfx.whoop();speak(pick(['Police! Stop right there!','Freeze! Police!']))}   // the cops arrive
   evade=(near>90||P.inside&&near>25)&&cops.length?evade+dt*(P.inside?1.5:1):0;   // hiding inside a shop helps lose themif(evade>6+wanted*2){wanted--;evade=0;if(!wanted){clearCops();toast('You lost them.')}else if(cops.length){removeCar(cops.reduce((a,c)=>Math.hypot(c.x-pp.x,c.z-pp.z)>Math.hypot(a.x-pp.x,a.z-pp.z)?c:a))}}
   const close=cops.some(c=>Math.hypot(c.x-pp.x,c.z-pp.z)<5);bustT=close&&!P.inside&&(P.mode==='foot'||Math.abs(P.car.v)<3)?bustT+dt:Math.max(0,bustT-dt);if(bustT>1.6)busted()}
- else if(cops.length)clearCops();
+ else{copSaid=false;if(cops.length)clearCops()}
  sea.position.y=.05+Math.sin(clock*.8)*.04;foam.material.opacity=.45+Math.sin(clock*1.6)*.25;
  if((toastT-=dt)<=0)toastEl.style.opacity=0;if((bannerT-=dt)<=0)bannerEl.style.opacity=0;
 }
@@ -482,13 +583,13 @@ const X=x=>(W+90-x)*ms,Y=z=>(W+55-z)*ms;
  g.fillStyle='#8fd18a';for(const[x,z]of parks)g.fillRect(X(x+B),Y(z+B),B*ms,B*ms);
  g.fillStyle='#b9a99a';for(const s of solids)g.fillRect(X(s.x1),Y(s.z1),(s.x1-s.x0)*ms,(s.z1-s.z0)*ms)}
 function dot(x,z,r,c){mx.fillStyle=c;mx.beginPath();mx.arc(X(x),Y(z),r,0,7);mx.fill()}
-function hud(){$('cash').textContent='$'+cash.toLocaleString();
+function hud(){bubDraw();$('cash').textContent='$'+cash.toLocaleString();
  [...$('stars').children].forEach((b,i)=>b.classList.toggle('on',i<wanted));$('stars').classList.toggle('blink',evade>0&&wanted>0);
  const pp=ppos(),jb=$('job');jb.classList.toggle('drop',job.stage===2);
  jb.textContent=job.stage===1?`Pick up the package · ${Math.round(Math.hypot(job.pick.x-pp.x,job.pick.z-pp.z))} m`:job.stage===2?`Deliver to the drop · ${Math.round(Math.hypot(job.drop.x-pp.x,job.drop.z-pp.z))} m · 0:${String(Math.max(0,Math.ceil(job.t))).padStart(2,'0')}`:'Waiting for the next job…';
  $('spd').hidden=P.mode!=='car';if(P.car){$('spd').querySelector('.n').textContent=Math.round(Math.abs(P.car.v)*3.6);$('hp').firstChild.style.width=Math.max(0,P.car.hp)+'%'}
  const nd=P.mode==='foot'&&!P.inside&&nearDoor(),nc=P.mode==='foot'&&!P.inside&&nearCar();
- $('hint').textContent=P.inside?(Math.hypot(P.x-EXIT.x,P.z-EXIT.z)<2.6?'E  go back outside':`Inside ${P.inside.name} · walk to the green EXIT sign`):nd?`E  go into ${nd.name}`:nc?(nc.kind==='traffic'?'E  carjack this car (raises heat)':'E  get in'):P.mode==='car'&&Math.abs(P.car.v)<2?'E  get out':'';
+ $('hint').textContent=P.inside?(Math.hypot(P.x-EXIT.x,P.z-EXIT.z)<2.6?'E  go back outside':Math.hypot(P.x-SHOPPT.x,P.z-SHOPPT.z)<2.2?'E  buy something':`Inside ${P.inside.name} · walk to the green EXIT sign`):nd?`E  go into ${nd.name}`:nc?(nc.kind==='traffic'?'E  carjack this car (raises heat)':'E  get in'):P.mode==='car'&&Math.abs(P.car.v)<2?'E  get out':'';
  mx.drawImage(base,0,0);if(job.stage===1)dot(job.pick.x,job.pick.z,9,'#ffd23f');if(job.stage===2)dot(job.drop.x,job.drop.z,9,'#2fe6d3');
  for(const b of bucks)dot(b.x,b.z,3.5,'#2f9e44');
  for(const c of cars)if(c.kind==='police')dot(c.x,c.z,6,(clock*6|0)%2?'#ff2244':'#2266ff');
@@ -498,11 +599,22 @@ function hud(){$('cash').textContent='$'+cash.toLocaleString();
 let last=performance.now();
 function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(state==='play'){update(dt);audioTick()}view(state==='title'?dt*.2:dt);hud();renderer.render(scene,camera);requestAnimationFrame(frame)}
 const setPause=p=>{if(state==='title')return;state=p?'pause':'play';$('pause').hidden=!p;if(A.ctx)p?A.ctx.suspend():A.ctx.resume()};
-addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
- if(e.repeat)return;if(e.code==='KeyE')act();if(state==='play'){if(e.code==='KeyR'){radioNext();$('radio').textContent=STATIONS[A.st]?'♪ '+STATIONS[A.st].name:''}if(e.code==='KeyH')sfx.horn();if(e.code==='KeyG'&&P.mode==='foot'){const g=P.m.userData.gender==='female'?'male':'female';scene.remove(P.m);P.m=pedMesh(0xff6b5b,g);toast('Playing as: '+g)}if(e.code==='KeyM'){A.on=!A.on;toast(A.on?'Sound on':'Sound muted')}}if(e.code==='KeyP'||e.code==='Escape')setPause(state==='play');keys[e.code]=true});
+addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.repeat)return;
+ if(state==='shop'){const n=+e.key;if(n>=1&&n<=ITEMS.length)buy(n-1);if(e.code==='KeyE'||e.code==='Escape')closeShop();return}
+ if(e.code==='KeyE')act();
+ if(state==='play'){
+  if(e.code==='KeyR')radioNext();
+  if(e.code==='KeyN'){A.mus=!A.mus;tuneLabel();toast(A.mus?'Music on':'Music off')}
+  if(e.code==='KeyH')sfx.horn();
+  if(e.code==='KeyT')talk();
+  if(e.code==='KeyG'&&P.mode==='foot'){makePlayer(P.who==='female'?'male':'female');toast('Playing as '+HEROES[P.who].name)}
+  if(e.code==='KeyM'){A.on=!A.on;if(!A.on&&window.speechSynthesis)speechSynthesis.cancel();toast(A.on?'Sound on':'Sound muted')}}
+ if(e.code==='KeyP'||e.code==='Escape')setPause(state==='play');keys[e.code]=true});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(state==='play')setPause(true)});
-$('start').onclick=()=>{audioInit();$('title').hidden=true;state='play';toast('Find a car and press E')};
+for(const b of document.querySelectorAll('.who button'))b.onclick=()=>{for(const o of document.querySelectorAll('.who button'))o.setAttribute('aria-pressed',o===b);makePlayer(b.dataset.g)};
+$('shopClose').onclick=closeShop;
+$('start').onclick=()=>{audioInit();$('title').hidden=true;state='play';tuneLabel();say(P.m,`Hi, I'm ${HEROES[P.who].name.split(' ')[0]}!`,true);toast('Find a car and press E')};
 $('resume').onclick=()=>setPause(false);
 if(matchMedia('(pointer:coarse)').matches){$('touch').hidden=false;
  for(const b of $('touch').querySelectorAll('button')){const k=b.dataset.k;

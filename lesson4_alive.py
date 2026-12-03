@@ -229,7 +229,7 @@ class Pedestrian(Person):
                 danger = car
                 if distance_xz(car, self) < 1.8:      # too late - hit!
                     self.state, self.timer, self.rotation_z = 'knocked', 6, 90
-                    self.y = 0.5
+                    self.y = 0.45
                     play('scream', 0.4)
                     return
 
@@ -242,7 +242,7 @@ class Pedestrian(Person):
         elif self.state == 'flee' and self.timer <= 0:
             self.state = 'walk'
 
-        speed = 6 if self.state == 'flee' else 1.6
+        speed = 6 if self.state == 'flee' else 2.2
         self.t += self.way * speed * time.dt
         self.position, heading = self.spot_on_path(self.t)
         self.rotation_y = heading if self.way > 0 else heading + 180
@@ -341,12 +341,12 @@ def update():
         radio_text.text = STATIONS[station][0]
     else:
         player.rotation_y += (held_keys['d'] - held_keys['a']) * 120 * time.dt
-        speed = (held_keys['w'] - held_keys['s']) * (10 if held_keys['shift'] else 5)
+        speed = (held_keys['w'] - held_keys['s']) * (11 if held_keys['shift'] else 6)   # jog, or hold Shift to sprint
         step = player.forward * speed * time.dt
         if not hits_building(player.position + step, 0.5):
             player.position += step
         player.walk_animation(speed)
-        me, back, height = player, 7, 3.5
+        me, back, height = player, 5.5, 2.8
         car = nearest_car()
         speed_text.text = ('Press E to carjack' if car.ai else 'Press E to get in') if car else ''
         radio_text.text = ''

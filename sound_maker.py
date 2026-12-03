@@ -105,6 +105,41 @@ def make_effects():
     save('engine', engine)
 
 
+def make_police_and_shop():
+    """Lesson 5 sounds: the police whoop, a siren that loops, and a cash register."""
+    whoop = []
+    for k in range(2):                                 # "whoop whoop": slide up, then down, twice
+        whoop += tone(450, 0.3, 'square', 0.25, slide_to=1300, decay=1) + tone(1300, 0.28, 'square', 0.25, slide_to=450, decay=2)
+    save('whoop', whoop)
+    save('siren', tone(720, 0.5, 'square', 0.18, decay=0) + tone(960, 0.5, 'square', 0.18, decay=0))   # hi-lo, loops
+    till = tone(1568, 0.08, 'square', 0.25, decay=2) + tone(2093, 0.3, 'square', 0.25, decay=8)
+    mix_into(till, noise(0.12, 0.2, decay=30, bright=True), 0.02)
+    save('till', till)
+
+
+# Real spoken words can't be made with sine waves, so we ask Windows' built-in
+# speech engine to say them into .wav files. On other computers this is skipped.
+VOICES = {'voice_busted': 'Busted!', 'voice_stop': 'Police! Stop right there!'}
+
+
+def make_voices():
+    import subprocess
+    if os.name != 'nt':
+        return
+    os.makedirs(FOLDER, exist_ok=True)
+    lines = ['Add-Type -AssemblyName System.Speech',
+             '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer']
+    for name, words in VOICES.items():
+        path = os.path.join(FOLDER, name + '.wav').replace("'", "''")
+        lines += [f"$s.SetOutputToWaveFile('{path}')", f"$s.Speak('{words}')"]
+    lines.append('$s.Dispose()')
+    try:
+        subprocess.run(['powershell', '-NoProfile', '-Command', '; '.join(lines)], timeout=60,
+                       capture_output=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except Exception as problem:
+        print('Could not record the police voice:', problem)
+
+
 # ---------- radio stations ---------------------------------------------
 # Each station is a little "recipe" (a dictionary). Change the numbers to
 # write your own music! Chords are 4 bars: root note + chord shape.
@@ -159,6 +194,10 @@ def make_all(force=False):
     """Make any sound that doesn't exist yet. The radio takes a few seconds the first time."""
     if force or not os.path.exists(os.path.join(FOLDER, 'engine.wav')):
         make_effects()
+    if force or not os.path.exists(os.path.join(FOLDER, 'whoop.wav')):
+        make_police_and_shop()
+    if force or not os.path.exists(os.path.join(FOLDER, 'voice_busted.wav')):
+        make_voices()
     for name, recipe in STATIONS.items():
         if force or not os.path.exists(os.path.join(FOLDER, name + '.wav')):
             print(f'Recording radio station {recipe["title"]} (first time only)...')
