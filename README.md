@@ -8,6 +8,11 @@ It comes in two versions:
 | **Python game** (the learning course) | On your PC, in a window | the `lesson*.py` files |
 | **Browser game** (the finished demo) | In any web browser, nothing to install | [`docs/index.html`](docs/index.html) |
 
+## Quick start (Windows)
+
+- Double-click **`Play in browser.bat`** for the browser game.
+- Double-click **`Play Python game.bat`** for the Python game (lesson 4). The first time, it sets Python up by itself.
+
 ## Play in the browser
 
 - **Right now:** open `docs/index.html` (double-click it) in Chrome or Edge.
