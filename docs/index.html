@@ -69,7 +69,8 @@ kbd{font:600 13px Rubik,sans-serif;min-width:30px;text-align:center;padding:3px 
    <div><kbd>W</kbd><kbd>S</kbd> drive / walk</div><div><kbd>A</kbd><kbd>D</kbd> steer / turn</div>
    <div><kbd>E</kbd> get in / out of car</div><div><kbd>Space</kbd> handbrake</div>
    <div><kbd>Shift</kbd> sprint on foot</div><div><kbd>R</kbd> change radio station</div>
-   <div><kbd>H</kbd> horn</div><div><kbd>M</kbd> mute · <kbd>P</kbd> pause</div>
+   <div><kbd>H</kbd> horn</div><div><kbd>G</kbd> switch male / female</div>
+   <div><kbd>M</kbd> mute · <kbd>P</kbd> pause</div>
   </div>
   <button class="go" id="start">Start driving</button>
   <p class="note" id="msg">Arrow keys work too. Carjacking or running people over raises your wanted level; stay out of sight to lose it.</p>
@@ -148,9 +149,24 @@ function carMesh(col,police){const g=new THREE.Group(),body=box(2,.8,4.2,mat(col
  for(const x of[-.6,.6]){const l=box(.4,.2,.1,lampM);l.position.set(x,.85,2.12);g.add(l)}
  if(police){const s=box(2.02,.3,1.4,mat(0x1b1b2a));s.position.set(0,.8,.2);g.add(s);g.userData.lights=[0xff2244,0x2266ff].map((c,k)=>{const b=box(.6,.22,.35,new THREE.MeshBasicMaterial({color:c}));b.position.set(k?.35:-.35,1.88,-.2);g.add(b);return b})}
  g.traverse(o=>{if(o.isMesh)o.castShadow=true});scene.add(g);return g}
-const headG=new THREE.SphereGeometry(.3,10,8),skinM=mat(0xc98d6a),legM=mat(0x33415c);
-function pedMesh(c){const g=new THREE.Group(),b=box(.7,1.1,.45,mat(c)),l=box(.6,.6,.4,legM),h=new THREE.Mesh(headG,skinM);
- b.position.y=1.15;l.position.y=.3;h.position.y=1.95;g.add(b,l,h);g.traverse(o=>{if(o.isMesh)o.castShadow=true});scene.add(g);return g}
+// people: a face, hair, clothes for men and women, and arms/legs on joints that swing
+const headG=new THREE.SphereGeometry(.3,12,10),mc={},mt=c=>mc[c]||(mc[c]=mat(c));
+const SKINS=[0xf1c27d,0xe0ac69,0xc68642,0x8d5524,0xffdbac,0xa0673e],HAIRS=[0x1b1b1b,0x3b2416,0x6b4423,0xc9a15a,0xb5523b],PANTS=[0x33415c,0x2b2d42,0x5c4033,0x22333b];
+function pedMesh(c,gender){const g=new THREE.Group(),fem=gender==='female',skin=mt(pick(SKINS)),hair=mt(pick(HAIRS)),pant=mt(pick(PANTS)),shirt=mt(c),dark=mt(0x222222),limbs=[];
+ const part=(par,w,h,d,m,x,y,z)=>{const b=box(w,h,d,m);b.position.set(x,y,z);par.add(b);return b};
+ const ball=(par,m,sx,sy,sz,x,y,z)=>{const b=new THREE.Mesh(headG,m);b.scale.set(sx,sy,sz);b.position.set(x,y,z);par.add(b);return b};
+ for(const s of[-1,1]){const hip=new THREE.Group();hip.position.set(.17*s,.85,0);g.add(hip);part(hip,.24,.85,.26,fem?skin:pant,0,-.42,0);part(hip,.26,.1,.36,dark,0,-.8,.05);limbs.push(hip)}
+ part(g,fem?.62:.72,.8,.38,shirt,0,1.25,0);
+ if(fem)part(g,.7,.32,.46,pant,0,.82,0);else part(g,.66,.16,.36,pant,0,.88,0);
+ for(const s of[-1,1]){const sh=new THREE.Group();sh.position.set((fem?.38:.45)*s,1.6,0);g.add(sh);part(sh,.18,.62,.2,shirt,0,-.3,0);ball(sh,skin,.28,.28,.28,0,-.66,0);limbs.push(sh)}
+ part(g,.18,.12,.18,skin,0,1.72,0);ball(g,skin,.83,.93,.83,0,2,0);
+ for(const s of[-1,1]){ball(g,mt(0xffffff),.17,.13,.07,.1*s,2.05,.21);ball(g,dark,.075,.075,.075,.1*s,2.05,.235);part(g,.12,.025,.02,hair,.1*s,2.14,.22)}
+ part(g,.05,.08,.06,skin,0,1.98,.25);part(g,.14,.03,.02,mt(fem?0xc0392b:0x8e3b2f),0,1.86,.225);
+ ball(g,hair,.9,.67,.9,0,2.12,-.03);
+ if(fem){part(g,.5,.75,.18,hair,0,1.78,-.17);for(const s of[-1,1])part(g,.06,.5,.3,hair,.24*s,1.9,-.02)}  // long hair
+ else part(g,.44,.25,.1,hair,0,2,-.2);                                                                   // short hair
+ g.userData.limbs=limbs;g.userData.gender=gender;g.traverse(o=>{if(o.isMesh)o.castShadow=true});scene.add(g);return g}
+function swing(m,t,amt){const l=m.userData.limbs,s=Math.sin(t)*amt;l[0].rotation.x=s;l[1].rotation.x=-s;l[2].rotation.x=-s;l[3].rotation.x=s}
 const inb=(i,j)=>i>=0&&i<=N&&j>=0&&j<=N;
 const lanePt=(i,j,d)=>{const h=d*Math.PI/2;return[i*C-Math.cos(h)*3.5,j*C+Math.sin(h)*3.5]};
 const onWalk=(x,z)=>{const u=((x+R/2)%C+C)%C,w=((z+R/2)%C+C)%C;return x>0&&x<W&&z>0&&z<W&&u>R&&w>R};
@@ -165,9 +181,9 @@ function removeCar(c){scene.remove(c.m);cars.splice(cars.indexOf(c),1)}
 for(let k=0;k<12;k++){const s=spot();makeCar('parked',s.x,s.z,s.h+pick([0,Math.PI]))}
 for(let k=0;k<16;k++)makeAI('traffic',Math.floor(rnd(0,N+1)),Math.floor(rnd(0,N+1)));
 const S4=B-2.4,peds=[];
-for(let k=0;k<44;k++){const i=Math.floor(rnd(0,N)),j=Math.floor(rnd(0,N));peds.push({m:pedMesh(pick([0xff6b5b,0x1fb5a8,0xffd23f,0xffffff,0x9b5de5,0x00bbf9,0xf15bb5])),x0:i*C+R/2+1.2,z0:j*C+R/2+1.2,t:rnd(0,4*S4),sp:rnd(1.2,2.2)*pick([1,-1]),down:0})}
+for(let k=0;k<36;k++){const i=Math.floor(rnd(0,N)),j=Math.floor(rnd(0,N));peds.push({m:pedMesh(pick([0xff6b5b,0x1fb5a8,0xffd23f,0xffffff,0x9b5de5,0x00bbf9,0xf15bb5]),pick(['male','female'])),x0:i*C+R/2+1.2,z0:j*C+R/2+1.2,t:rnd(0,4*S4),sp:rnd(1.2,2.2)*pick([1,-1]),down:0})}
 const START={x:W,z:W/2+6,h:0};
-const P={x:START.x,z:START.z,h:START.h,mode:'foot',car:null,m:pedMesh(0xff6b5b)};
+const P={x:START.x,z:START.z,h:START.h,mode:'foot',car:null,m:pedMesh(0xff6b5b,'female')};
 const ppos=()=>P.mode==='car'?P.car:P;
 function marker(col){const g=new THREE.Group(),beam=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.2,40,20,1,true),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.3,side:THREE.DoubleSide,depthWrite:false}));
  beam.position.y=20;const ring=new THREE.Mesh(new THREE.TorusGeometry(2.6,.2,8,32),new THREE.MeshBasicMaterial({color:col}));ring.rotation.x=Math.PI/2;ring.position.y=.4;g.add(beam,ring);g.visible=false;scene.add(g);return g}
@@ -254,7 +270,7 @@ function update(dt){
  clock+=dt;wcool-=dt;dayT=(dayT+dt/300)%1;
  const fw=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),tr=(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);
  if(P.mode==='foot'){P.h+=tr*2.6*dt;const sp=fw*(keys.ShiftLeft||keys.ShiftRight?9.5:5),nx=P.x+Math.sin(P.h)*sp*dt,nz=P.z+Math.cos(P.h)*sp*dt;
-  if(!hit(nx,P.z,.5))P.x=nx;if(!hit(P.x,nz,.5))P.z=nz;P.m.position.set(P.x,(onWalk(P.x,P.z)?.3:0)+(sp?Math.abs(Math.sin(clock*11))*.12:0),P.z);P.m.rotation.y=P.h}
+  if(!hit(nx,P.z,.5))P.x=nx;if(!hit(P.x,nz,.5))P.z=nz;P.m.position.set(P.x,(onWalk(P.x,P.z)?.3:0)+(sp?Math.abs(Math.sin(clock*11))*.08:0),P.z);P.m.rotation.y=P.h;swing(P.m,clock*(Math.abs(sp)>6?12:8),sp?.7:0)}
  else{const c=P.car;let v=c.v;
   if(fw>0)v+=(v<0?35:16)*dt;else if(fw<0)v-=(v>0?35:12)*dt;else v-=v*Math.min(1,.8*dt);
   if(keys.Space)v-=v*Math.min(1,2.2*dt);v=clamp(v,-14,42);
@@ -280,7 +296,7 @@ function update(dt){
  for(const p of peds){if(p.down>0){p.down-=dt;if(p.down<=0){p.down=0;p.m.rotation.x=0;p.t=rnd(0,4*S4)}continue}
   p.t=(p.t+p.sp*dt+4*S4)%(4*S4);const seg=Math.floor(p.t/S4),u=p.t%S4;
   const xy=[[u,0],[S4,u],[S4-u,S4],[0,S4-u]][seg],hd=[Math.PI/2,0,-Math.PI/2,Math.PI][seg]+(p.sp<0?Math.PI:0);
-  p.m.position.set(p.x0+xy[0],.3+Math.abs(Math.sin(clock*9+p.t))*.08,p.z0+xy[1]);p.m.rotation.y=hd}
+  p.m.position.set(p.x0+xy[0],.3+Math.abs(Math.sin(clock*7+p.t))*.04,p.z0+xy[1]);p.m.rotation.y=hd;swing(p.m,clock*7+p.t,.5)}
  // jobs and cash
  if(job.stage===0){job.wait-=dt;if(job.wait<=0)newJob()}
  else if(job.stage===1&&Math.hypot(pp.x-job.pick.x,pp.z-job.pick.z)<6){job.stage=2;job.t=Math.round(Math.hypot(job.drop.x-job.pick.x,job.drop.z-job.pick.z)/13+14);
@@ -337,7 +353,7 @@ let last=performance.now();
 function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(state==='play'){update(dt);audioTick()}view(state==='title'?dt*.2:dt);hud();renderer.render(scene,camera);requestAnimationFrame(frame)}
 const setPause=p=>{if(state==='title')return;state=p?'pause':'play';$('pause').hidden=!p;if(A.ctx)p?A.ctx.suspend():A.ctx.resume()};
 addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
- if(e.repeat)return;if(e.code==='KeyE')useCar();if(state==='play'){if(e.code==='KeyR'){radioNext();$('radio').textContent=STATIONS[A.st]?'♪ '+STATIONS[A.st].name:''}if(e.code==='KeyH')sfx.horn();if(e.code==='KeyM'){A.on=!A.on;toast(A.on?'Sound on':'Sound muted')}}if(e.code==='KeyP'||e.code==='Escape')setPause(state==='play');keys[e.code]=true});
+ if(e.repeat)return;if(e.code==='KeyE')useCar();if(state==='play'){if(e.code==='KeyR'){radioNext();$('radio').textContent=STATIONS[A.st]?'♪ '+STATIONS[A.st].name:''}if(e.code==='KeyH')sfx.horn();if(e.code==='KeyG'&&P.mode==='foot'){const g=P.m.userData.gender==='female'?'male':'female';scene.remove(P.m);P.m=pedMesh(0xff6b5b,g);toast('Playing as: '+g)}if(e.code==='KeyM'){A.on=!A.on;toast(A.on?'Sound on':'Sound muted')}}if(e.code==='KeyP'||e.code==='Escape')setPause(state==='play');keys[e.code]=true});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(state==='play')setPause(true)});
 $('start').onclick=()=>{audioInit();$('title').hidden=true;state='play';toast('Find a car and press E')};

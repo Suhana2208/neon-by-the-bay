@@ -82,9 +82,9 @@ class Person(Entity):
         # Hair: short for men, long (with a ponytail or long back) for women
         self.part(model='sphere', y=2.12, z=-0.03, scale=(0.54, 0.4, 0.54), color=hair)
         if female:
-            self.part(model='cube', position=(0, 1.85, -0.17), scale=(0.5, 0.6, 0.18), color=hair)     # long hair
+            self.part(model='cube', position=(0, 1.78, -0.17), scale=(0.5, 0.75, 0.18), color=hair)    # long hair
             for side in (-1, 1):
-                self.part(model='cube', position=(0.24 * side, 1.95, -0.02), scale=(0.06, 0.4, 0.3), color=hair)
+                self.part(model='cube', position=(0.24 * side, 1.9, -0.02), scale=(0.06, 0.5, 0.3), color=hair)
         else:
             self.part(model='cube', position=(0, 2.0, -0.2), scale=(0.44, 0.25, 0.1), color=hair)
 
