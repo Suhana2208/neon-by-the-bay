@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+# made automatically by sound_maker.py the first time you run lesson 4
+sounds/
+_test_*.py
