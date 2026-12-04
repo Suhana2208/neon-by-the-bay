@@ -43,9 +43,14 @@ kbd{font:600 13px Rubik,sans-serif;min-width:30px;text-align:center;padding:3px 
 .go{font:800 18px Rubik,sans-serif;background:var(--teal);color:#fff;border:0;border-radius:12px;padding:0 26px;min-height:50px;cursor:pointer;box-shadow:0 4px 0 #13786f}
 .go:focus-visible{outline:3px solid var(--sun);outline-offset:3px}.go:active{transform:translateY(2px);box-shadow:0 2px 0 #13786f}
 .note{font-size:13px;color:var(--mut);margin:14px 0 0}
-#touch{position:fixed;inset:auto 0 0 0;z-index:3;display:flex;justify-content:space-between;padding:0 12px 14px;pointer-events:none}
-#touch[hidden]{display:none}#touch div{display:flex;gap:10px;pointer-events:auto}
-#touch button{width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(25,14,10,.45);color:#fff;font:800 20px Rubik,sans-serif;touch-action:none}
+#touch{position:fixed;inset:auto 0 0 0;z-index:3;display:flex;justify-content:space-between;align-items:flex-end;padding:0 max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));pointer-events:none}
+#touch[hidden]{display:none}#touch .L,#touch .row{display:flex;gap:12px;pointer-events:auto}#touch .R{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+#touch button{width:62px;height:62px;padding:0;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(25,14,10,.45);color:#fff;font:800 20px Rubik,sans-serif;touch-action:none}
+#touch .L button{width:76px;height:76px;font-size:24px}#touch .row:first-child button{width:50px;height:50px;font-size:17px}#touch button.big{width:84px;height:84px;font-size:28px}
+#touch button.on{background:rgba(255,210,63,.55);border-color:var(--sun)}
+#touch,#touch *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+/* phone held upright: turn the whole game sideways so it's always landscape */
+html.rot body{position:fixed;top:0;left:var(--W);width:var(--H);height:var(--W);transform:rotate(90deg);transform-origin:0 0}
 #fade{position:fixed;inset:0;z-index:4;background:#000;opacity:0;pointer-events:none}
 #name{font-weight:800;font-size:15px;margin-top:2px}
 .bub{position:fixed;transform:translate(-50%,-100%);background:#fff;color:#2a1712;font:600 13px Rubik,sans-serif;padding:4px 10px;border-radius:10px;white-space:nowrap;pointer-events:none;z-index:2;box-shadow:0 2px 6px rgba(0,0,0,.3)}
@@ -64,8 +69,8 @@ kbd{font:600 13px Rubik,sans-serif;min-width:30px;text-align:center;padding:3px 
 .items button b{display:block;font-weight:800;color:var(--ink)}.items .p{font:22px Anton,Impact,sans-serif;color:var(--teal)}
 .items button:disabled{opacity:.45;cursor:not-allowed}
 .who button:focus-visible,.items button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
-@media(max-width:600px){.who{grid-template-columns:minmax(0,1fr)}#cash{font-size:32px}#stars{font-size:20px}#map{width:120px;height:120px}#job{top:auto;bottom:96px;font-size:13px}.keys{grid-template-columns:minmax(0,1fr)}}
-@media(pointer:coarse){#map{top:14px;bottom:auto;right:12px;width:110px;height:110px}#spd{bottom:96px}#hint{bottom:150px}}
+@media(max-width:600px) and (pointer:fine){.who{grid-template-columns:minmax(0,1fr)}#cash{font-size:32px}#stars{font-size:20px}#map{width:120px;height:120px}#job{top:auto;bottom:96px;font-size:13px}.keys{grid-template-columns:minmax(0,1fr)}}
+@media(pointer:coarse){html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#map{top:10px;bottom:auto;right:max(12px,env(safe-area-inset-right));width:96px;height:96px}#cash{font-size:30px}#stars{font-size:18px}#tl{top:8px;left:max(14px,env(safe-area-inset-left))}#job{top:10px;font-size:13px;padding:5px 14px;max-width:52%;overflow:hidden;text-overflow:ellipsis}#spd{bottom:104px;left:max(16px,env(safe-area-inset-left))}#spd .n{font-size:30px}#hint{bottom:14px;font-size:13px}#toast{font-size:19px}.ov{align-items:start;padding:10px}.keys,.note,.body>p:not(.lbl){display:none}.card{width:min(680px,100%)}.top{padding:10px 20px}.top h1{font-size:34px}.top svg{width:120px;height:70px}.body{padding:12px 20px 14px}.who{margin-bottom:12px}.who button{padding:8px 10px;font-size:12px}.who button b{font-size:20px}}
 @media(prefers-reduced-motion:reduce){#stars.blink b.on{animation:none}}
 </style></head><body>
 <div id="game"></div>
@@ -77,7 +82,7 @@ kbd{font:600 13px Rubik,sans-serif;min-width:30px;text-align:center;padding:3px 
 <div class="hud" id="toast"></div>
 <div class="hud" id="banner"></div>
 <div id="fade"></div><div id="hurt"></div><div id="aim" hidden></div>
-<div id="touch" hidden><div><button data-k="KeyA" aria-label="Left">◀</button><button data-k="KeyD" aria-label="Right">▶</button></div><div><button data-k="KeyQ" aria-label="Change radio station">♪</button><button data-k="KeyF" aria-label="Shoot">🔫</button><button data-k="KeyR" aria-label="Reload">↻</button><button data-k="ShiftLeft" aria-label="Run">⚡</button><button data-k="KeyE" aria-label="Car or door">E</button><button data-k="KeyS" aria-label="Brake">▼</button><button data-k="KeyW" aria-label="Go">▲</button></div></div>
+<div id="touch" hidden><div class="L"><button data-k="KeyA" aria-label="Left">◀</button><button data-k="KeyD" aria-label="Right">▶</button></div><div class="R"><div class="row"><button data-k="KeyQ" aria-label="Change radio station">♪</button><button data-k="KeyR" aria-label="Reload">↻</button><button data-k="KeyF" aria-label="Shoot">🔫</button><button data-k="KeyE" aria-label="Car or door">E</button></div><div class="row"><button data-k="ShiftLeft" aria-label="Run">⚡</button><button data-k="KeyS" aria-label="Brake">▼</button><button data-k="KeyW" aria-label="Go" class="big">▲</button></div></div></div>
 
 <div class="ov" id="title"><div class="card">
  <div class="top"><svg viewBox="0 0 190 120" aria-hidden="true"><circle cx="120" cy="92" r="46" fill="#ffd23f"/><rect x="0" y="96" width="190" height="24" fill="#1fb5a8"/><g fill="#2a1712"><path d="M60 120 q4-40 -4-70 l4 0 q8 30 6 70z"/><path d="M58 50 q-26-6 -38 8 q16-4 38-6z M58 50 q22-14 40-6 q-20 0 -40 8z M58 50 q-10-20 -28-22 q14 10 26 24z M58 50 q14-18 32-16 q-18 4 -30 18z"/></g></svg>
@@ -123,7 +128,10 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=
 renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
 $('game').appendChild(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(65,1,.5,1200);
-const resize=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()};
+// On a phone held upright we turn the page sideways (CSS class "rot"), so the game's width is the screen's height
+const phone=matchMedia('(pointer:coarse)').matches;let VW=innerWidth,VH=innerHeight;
+const resize=()=>{const rot=phone&&innerHeight>innerWidth,r=document.documentElement;r.classList.toggle('rot',rot);r.style.setProperty('--W',innerWidth+'px');r.style.setProperty('--H',innerHeight+'px');
+ VW=rot?innerHeight:innerWidth;VH=rot?innerWidth:innerHeight;renderer.setSize(VW,VH);camera.aspect=VW/VH;camera.updateProjectionMatrix()};
 addEventListener('resize',resize);resize();
 const hemi=new THREE.HemisphereLight(0xcfe3ff,0x7a6650,.5);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff0dd,2.6);sun.castShadow=true;const bigGPU=!matchMedia('(pointer:coarse)').matches;sun.shadow.mapSize.set(bigGPU?4096:2048,bigGPU?4096:2048);
@@ -629,7 +637,7 @@ const BUMP=['Hey, watch it!','Excuse me!?','Whoa, careful!','Do you mind?','Ouch
 function say(m,text,me){let b=bubs.find(b=>b.m===m);if(!b){b={m,el:document.createElement('div')};document.body.appendChild(b.el);bubs.push(b)}b.el.className='bub'+(me?' me':'');b.el.textContent=text;b.t=2.6}
 function bubTick(dt){for(let k=bubs.length;k--;){const b=bubs[k];if((b.t-=dt)<=0){b.el.remove();bubs.splice(k,1)}}}
 function bubDraw(){for(const b of bubs){bv.copy(b.m.position);bv.y+=2.1;const far=bv.distanceTo(camera.position)>35;bv.project(camera);const off=far||bv.z>1||!b.m.visible;
- b.el.style.display=off?'none':'';if(!off){b.el.style.left=(bv.x+1)/2*innerWidth+'px';b.el.style.top=(1-bv.y)/2*innerHeight+'px'}}}
+ b.el.style.display=off?'none':'';if(!off){b.el.style.left=(bv.x+1)/2*VW+'px';b.el.style.top=(1-bv.y)/2*VH+'px'}}}
 
 // ---------- buying things at the counter ----------
 const ITEMS=[{n:'Ice cream',p:6,d:'Carry a cone for a minute'},{n:'Cola',p:4,d:'Run a bit faster for 20 s'},{n:'Energy drink',p:15,d:'Run much faster for 45 s'},
@@ -871,7 +879,7 @@ const av=new THREE.Vector3();
 function gunHud(){const g=P.gun&&P.guns[P.gun];
  $('gun').innerHTML=g?`${GUNS[P.gun].name} ${P.reloadT>0?'<small>reloading…</small>':`${g.mag}<small> / ${g.ammo}</small>`}`:Object.keys(P.guns).length?'Fists <small>(C to switch)</small>':'';
  $('life').firstChild.style.width=Math.max(0,P.hp)+'%';$('life').lastChild.style.width=P.armor*2+'%';
- const el=$('aim'),t=state==='play'&&P.target;if(t){av.set(t.x,(onWalk(t.x,t.z)?.3:0)+t.y,t.z).project(camera);el.style.left=(av.x+1)/2*innerWidth+'px';el.style.top=(1-av.y)/2*innerHeight+'px'}el.hidden=!t||av.z>1}
+ const el=$('aim'),t=state==='play'&&P.target;if(t){av.set(t.x,(onWalk(t.x,t.z)?.3:0)+t.y,t.z).project(camera);el.style.left=(av.x+1)/2*VW+'px';el.style.top=(1-av.y)/2*VH+'px'}el.hidden=!t||av.z>1}
 
 // ---------- update ----------
 function update(dt){
@@ -1026,12 +1034,14 @@ document.addEventListener('visibilitychange',()=>{
 for(const b of document.querySelectorAll('.who button'))b.onclick=()=>{for(const o of document.querySelectorAll('.who button'))o.setAttribute('aria-pressed',o===b);makePlayer(b.dataset.h)};
 renderer.domElement.addEventListener('mousedown',e=>{if(e.button===0)keys.Mouse=true});addEventListener('mouseup',e=>{if(e.button===0)keys.Mouse=false});
 $('shopClose').onclick=closeShop;
-$('start').onclick=()=>{audioInit();$('title').hidden=true;state='play';if(P.who==='sam'){giveGun('pistol',true);P.armor=50}tuneLabel();say(P.m,`Hi, I'm ${HEROES[P.who].name.split(' ')[0]}!`,true);toast('Find a car and press E')};
+$('start').onclick=()=>{audioInit();if(phone){$('touch').hidden=false;const d=document.documentElement;(d.requestFullscreen?d.requestFullscreen({navigationUI:'hide'}):Promise.reject()).then(()=>screen.orientation.lock('landscape')).catch(()=>{})}$('title').hidden=true;state='play';if(P.who==='sam'){giveGun('pistol',true);P.armor=50}tuneLabel();say(P.m,`Hi, I'm ${HEROES[P.who].name.split(' ')[0]}!`,true);toast('Find a car and press E')};
 $('resume').onclick=()=>setPause(false);
-if(matchMedia('(pointer:coarse)').matches){$('touch').hidden=false;
+if(phone){
+ addEventListener('contextmenu',e=>e.preventDefault());                        // no long-press menu or text selection
  for(const b of $('touch').querySelectorAll('button')){const k=b.dataset.k;
-  b.addEventListener('pointerdown',e=>{e.preventDefault();if(k==='KeyE')act();else if(k==='KeyQ')radioNext();else if(k==='KeyR')reload();else keys[k]=true});
-  for(const ev of['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,()=>{keys[k]=false})}}
+  // the button keeps the finger until it lifts (pointer capture), even if the thumb slides a little
+  b.addEventListener('pointerdown',e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}b.classList.add('on');if(k==='KeyE')act();else if(k==='KeyQ')radioNext();else if(k==='KeyR')reload();else keys[k]=true});
+  for(const ev of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>{keys[k]=false;b.classList.remove('on')})}}
 camera.position.set(START.x-30,40,START.z-40);
 requestAnimationFrame(frame);
 }
