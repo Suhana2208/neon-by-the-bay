@@ -612,6 +612,10 @@ addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','Ar
  if(e.code==='KeyP'||e.code==='Escape')setPause(state==='play');keys[e.code]=true});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(state==='play')setPause(true)});
+// when you switch tabs or minimise the window, the game pauses and ALL sound stops
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){for(const k in keys)keys[k]=false;if(state==='play')setPause(true);if(A.ctx)A.ctx.suspend();if(window.speechSynthesis)speechSynthesis.cancel()}
+ else if(A.ctx&&state==='shop')A.ctx.resume()});
 for(const b of document.querySelectorAll('.who button'))b.onclick=()=>{for(const o of document.querySelectorAll('.who button'))o.setAttribute('aria-pressed',o===b);makePlayer(b.dataset.g)};
 $('shopClose').onclick=closeShop;
 $('start').onclick=()=>{audioInit();$('title').hidden=true;state='play';tuneLabel();say(P.m,`Hi, I'm ${HEROES[P.who].name.split(' ')[0]}!`,true);toast('Find a car and press E')};
