@@ -135,7 +135,7 @@ def make_guns():
 # Real spoken words can't be made with sine waves, so we ask Windows' built-in
 # speech engine to say them into .wav files. On other computers this is skipped.
 VOICES = {'voice_busted': 'Busted!', 'voice_stop': 'Police! Stop right there!', 'voice_wasted': 'Wasted.',
-          'voice_freeze': 'Freeze! Drop the weapon!'}
+          'voice_freeze': 'Freeze! Drop the weapon!', 'voice_level': 'Level up!'}
 
 
 def make_voices():
@@ -214,7 +214,7 @@ def make_all(force=False):
         make_police_and_shop()
     if force or not os.path.exists(os.path.join(FOLDER, 'shot_pistol.wav')):
         make_guns()
-    if force or not os.path.exists(os.path.join(FOLDER, 'voice_freeze.wav')):
+    if force or not os.path.exists(os.path.join(FOLDER, 'voice_level.wav')):
         make_voices()
     for name, recipe in STATIONS.items():
         if force or not os.path.exists(os.path.join(FOLDER, name + '.wav')):

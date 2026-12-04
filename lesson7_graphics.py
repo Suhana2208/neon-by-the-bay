@@ -13,6 +13,12 @@
 #      leaves with see-through gaps, leafy trees, rounded cars, smooth people
 #    - many shapes glued into ONE mesh, so hundreds of trees draw fast
 #    - a beach with palms and the sea on the east side of town
+#    - crashes with physics: ram a car at over 45 km/h and it FLIES (speed,
+#      gravity, bounces, spinning), then lands as a wreck; small bumps push
+#      cars apart instead of jamming them together
+#    - MISSIONS and LEVELS: a list of levels, each a list of missions
+#      (deliver, buy, race, send cars flying, escape the police). Finish a
+#      level and the next one gives you new, harder missions
 #
 #  Run it:   .venv\Scripts\python lesson7_graphics.py
 #  Controls: W/S/A/D move | hold Shift to run | E car in/out, doors, buy at the counter
@@ -288,6 +294,10 @@ class Car(Entity):
         self.speed, self.wait, self.ignore_traffic = 0, 0, 0
         self.hp = 100                 # bullets damage cars too
         self.dropped_officers, self.stop_time = False, 0
+        self.flying = False           # True while it tumbles through the air after a big crash
+        self.vel, self.spin = Vec3(0, 0, 0), Vec3(0, 0, 0)    # metres per second, and degrees per second
+        self.crash_cool = 0           # so one crash makes ONE bang, not one every frame
+        self.gone_time = 0            # wrecks are towed away after a while
         # a rounded body, glass, wheels and lights, built in city_graphics.py
         self.paint = gfx.car_model(self, paint, police=(kind == 'police'))
         if kind == 'police':
@@ -298,7 +308,7 @@ class Car(Entity):
     def wreck(self):
         """Shot to pieces: it turns black and never moves again."""
         global current_car
-        self.kind, self.speed = 'wreck', 0
+        self.kind, self.speed, self.gone_time = 'wreck', 0, 25
         for part in self.children:
             part.color = color.hex('#2a2522')
         play('crash', 1)
@@ -320,21 +330,78 @@ class Car(Entity):
             self.speed -= self.speed * 2.5 * time.dt
         self.speed = clamp(self.speed, -12, 40)
         self.rotation_y += (held_keys['d'] - held_keys['a']) * 100 * time.dt * clamp(self.speed / 8, -1, 1)
+        self.crash_cool -= time.dt
         new_position = self.position + self.forward * self.speed * time.dt
-        crashed = hits_building(new_position, 1.6)
         for other in cars:
-            if other is not self and distance_xz(other.position, new_position) < 3.5:
-                crashed = True
-                if other.kind == 'police' and abs(self.speed) > 8:
-                    raise_heat(1)
-                other.speed = 0
-        if crashed:
-            if abs(self.speed) > 8:
-                play('crash', min(1, abs(self.speed) / 30))
-                camera.shake(duration=0.2, magnitude=abs(self.speed) / 40)
+            if other is self or other.flying:
+                continue
+            gap = distance_xz(other.position, new_position)
+            if gap > 3.2:
+                continue
+            push = other.position - self.position
+            push.y = 0
+            push = push.normalized() if push.length() > 0.01 else self.right
+            hit = abs(self.speed)
+            if hit > 12:
+                # A BIG crash: the other car flies off. You lose about half your speed.
+                other.launch(push + self.forward * (1 if self.speed > 0 else -1), hit)
+                self.speed *= 0.55
+                self.bang(hit)
+                raise_heat(2 if other.kind == 'police' else 0)
+            else:
+                # A bump: nudge the other car out of the way, so the two never get stuck together
+                nudge = other.position + push * (3.2 - gap)
+                if not hits_building(nudge, 1.4):
+                    other.position = nudge
+                other.speed *= 0.5
+                self.speed *= 0.6
+                if hit > 4:
+                    self.bang(hit)
+        if hits_building(new_position, 1.6):
+            self.bang(abs(self.speed))
             self.speed *= -0.3
         else:
             self.position = new_position
+
+    def bang(self, hit):
+        """Crash sound and a camera shake - at most once every 0.6 s."""
+        if self.crash_cool <= 0 and hit > 4:
+            self.crash_cool = 0.6
+            play('crash', min(1, hit / 30))
+            camera.shake(duration=0.2, magnitude=min(0.8, hit / 40))
+
+    def launch(self, push, power):
+        """Hit hard: fly off in the direction you were pushed, spinning, then land as a wreck."""
+        global cars_flown
+        self.flying, self.speed = True, 0
+        self.vel = push.normalized() * power * 0.8 + Vec3(0, 5 + power * 0.3, 0)
+        self.spin = Vec3(random.uniform(-1, 1), random.uniform(-1, 1), random.uniform(-1, 1)) * power * 22
+        if self.kind != 'wreck':
+            cars_flown += 1
+            mission_event('fly', police=(self.kind == 'police'))
+
+    def fly(self):
+        """Physics for a flying car: gravity pulls it down, it bounces, then it stops."""
+        self.vel.y -= 22 * time.dt                                    # gravity
+        step = self.position + self.vel * time.dt
+        if hits_building(step, 1.2):                                  # hit a wall: bounce back off it
+            self.vel.x, self.vel.z = -self.vel.x * 0.4, -self.vel.z * 0.4
+            step = self.position + self.vel * time.dt
+        self.position = step
+        self.rotation += self.spin * time.dt
+        if self.y <= 0 and self.vel.y < 0:                            # touched the ground
+            self.y = 0
+            if self.vel.y < -4:                                       # still fast: bounce
+                self.vel = Vec3(self.vel.x * 0.6, -self.vel.y * 0.35, self.vel.z * 0.6)
+                self.spin *= 0.5
+                play('crash', 0.35)
+            else:                                                     # settle down, maybe on its roof
+                self.flying = False
+                upside_down = math.cos(math.radians(self.rotation_x)) * math.cos(math.radians(self.rotation_z)) < 0
+                self.rotation = Vec3(0, self.rotation_y, 180 if upside_down else 0)
+                self.y = 1.62 if upside_down else 0
+                if self.kind != 'wreck':
+                    self.wreck()
 
     def start_route(self, i=None, j=None):
         i = random.randint(0, BLOCKS) if i is None else i
@@ -740,17 +807,194 @@ pickups = [Entity(model='cube', position=random_road_spot() + Vec3(0, 1.2, 0), s
                   color=color.hex('#5bd96a')) for n in range(10)]
 pickup_beam = Entity(model=Cylinder(16), scale=(4, 40, 4), color=color.rgba(1, 0.82, 0.25, 0.4), unlit=True)
 drop_beam = Entity(model=Cylinder(16), scale=(4, 40, 4), color=color.rgba(0.2, 0.9, 0.85, 0.4), enabled=False, unlit=True)
-mission, time_left = 'pickup', 0
 wanted, heat_cool, cop_timer, escape_time, bust_time, cops_spoke = 0, 0, 0, 0, 0, False
+cars_flown = 0
+
+# ---------- Missions and levels ------------------------------------------------
+# A list of levels; each level is a list of missions (dictionaries). Finish every
+# mission in a level to reach the next one. Add your own missions here!
+#   deliver - pick up packages and drop them off before the time runs out
+#   buy     - buy a certain thing in a shop
+#   fly     - crash into cars hard (over 45 km/h) so they fly off
+#   race    - drive through checkpoints before the time runs out
+#   escape  - get some wanted stars, then lose the police
+LEVELS = [
+    ('New in town', [
+        dict(kind='deliver', count=1, text='Deliver a package'),
+        dict(kind='buy', item='Cola', text='Buy a cola in any shop'),
+        dict(kind='fly', count=1, text='Ram a car so hard it flies'),
+    ]),
+    ('Making a name', [
+        dict(kind='deliver', count=2, hurry=0.8, text='Deliver 2 packages'),
+        dict(kind='race', count=4, time=70, text='Race through 4 checkpoints'),
+        dict(kind='fly', count=3, text='Send 3 cars flying'),
+        dict(kind='escape', stars=2, text='Get 2 stars, then lose the police'),
+    ]),
+    ('Bay legend', [
+        dict(kind='race', count=6, time=85, text='Race through 6 checkpoints'),
+        dict(kind='deliver', count=3, hurry=0.65, text='Deliver 3 packages, fast'),
+        dict(kind='fly', count=2, police=True, text='Send 2 police cars flying'),
+        dict(kind='escape', stars=4, text='Get 4 stars, then lose the police'),
+    ]),
+]
+level, mission_no = 0, 0          # which level (0 = level 1) and which mission in it
+job = {}                          # the mission being played now, plus its progress
+time_left = 0
 
 
-def new_job():
-    global mission
-    mission = 'pickup'
-    pickup_beam.position, pickup_beam.enabled, drop_beam.enabled = random_road_spot(), True, False
+def far_road_spot(near, low=40, high=130):
+    """A random spot on a road, not too close and not too far from `near`."""
+    for tries in range(40):
+        spot = random_road_spot()
+        if low < distance_xz(spot, near) < high:
+            return spot
+    return random_road_spot()
 
 
-new_job()
+def start_mission():
+    """Set up the current mission: beams, timers, progress back to 0."""
+    global job, time_left
+    if level >= len(LEVELS):                                        # every level done: deliveries forever
+        job = dict(kind='deliver', count=10 ** 9, text='Free roam: deliver packages for cash')
+    else:
+        job = dict(LEVELS[level][1][mission_no])                    # a copy, so we can add progress to it
+    job.update(done=0, stage='start', fly_start=0)
+    pickup_beam.enabled = drop_beam.enabled = False
+    time_left = 0
+    if job['kind'] == 'deliver':
+        next_package()
+    elif job['kind'] == 'race':
+        job['stage'] = 'get a car'
+    elif job['kind'] == 'escape':
+        job['stage'] = 'heat'
+    show_message(job['text'], '#7dffb0')
+
+
+def next_package():
+    job['stage'] = 'pickup'
+    pickup_beam.position, pickup_beam.enabled, drop_beam.enabled = far_road_spot(player.position, 20, 110), True, False
+
+
+def next_checkpoint():
+    global time_left
+    pickup_beam.position, pickup_beam.enabled = far_road_spot(pickup_beam.position if job['done'] else player.position, 35, 110), True
+
+
+def mission_event(what, **info):
+    """Other parts of the game report things here: 'buy' (with item=...), 'fly' (with police=...)."""
+    if what == 'buy' and job.get('kind') == 'buy' and info['item'] == job['item']:
+        mission_done()
+    if what == 'fly' and job.get('kind') == 'fly' and (info['police'] or not job.get('police')):
+        job['done'] += 1
+        if job['done'] >= job['count']:
+            mission_done()
+
+
+def mission_done():
+    """A mission is finished: pay, then the next mission - or the next level!"""
+    global cash, level, mission_no
+    reward = 150 * (level + 1)
+    cash += reward
+    play('delivered')
+    if level >= len(LEVELS):
+        show_message(f'Delivered! +${reward}')
+        next_package()
+        return
+    mission_no += 1
+    if mission_no >= len(LEVELS[level][1]):                         # that was the last one: level up!
+        level, mission_no = level + 1, 0
+        bonus = 500 * level
+        cash += bonus
+        play('voice_level', 1)
+        if level < len(LEVELS):
+            show_message(f'LEVEL {level + 1}: {LEVELS[level][0]}!  Bonus ${bonus}', '#ffd23f')
+        else:
+            show_message(f'You beat the game! Bonus ${bonus}', '#ffd23f')
+        invoke(start_mission, delay=3)
+        job['kind'] = 'wait'
+    else:
+        show_message(f'Mission complete! +${reward}', '#7dffb0')
+        invoke(start_mission, delay=2.5)
+        job['kind'] = 'wait'
+
+
+def mission_failed(words):
+    show_message(words + ' Try again!', '#ff4f7b')
+    invoke(start_mission, delay=2.5)
+    job['kind'] = 'wait'
+
+
+def update_mission(me):
+    """Called every frame: check the current mission and write it at the top of the screen."""
+    global time_left
+    kind = job['kind']
+    if kind == 'wait':
+        return
+    head = f'Level {level + 1} - mission {mission_no + 1}/{len(LEVELS[level][1])}:  ' if level < len(LEVELS) else ''
+    count = f' ({job["done"]}/{job["count"]})' if job.get('count', 1) > 1 and job['count'] < 10 ** 9 else ''
+    if kind == 'deliver':
+        if job['stage'] == 'pickup':
+            status = f'Pick up the package: {distance_xz(me, pickup_beam):.0f} m'
+            if distance_xz(me, pickup_beam) < 5:
+                job['stage'] = 'drop'
+                drop_beam.position, pickup_beam.enabled, drop_beam.enabled = far_road_spot(pickup_beam.position, 50, 150), False, True
+                time_left = distance_xz(pickup_beam, drop_beam) / 10 * job.get('hurry', 1) + 15
+                show_message('Package loaded!')
+                play('coin')
+        else:
+            time_left -= time.dt
+            status = f'Deliver it: {distance_xz(me, drop_beam):.0f} m, {time_left:.0f} s left'
+            if distance_xz(me, drop_beam) < 5:
+                job['done'] += 1
+                drop_beam.enabled = False
+                if job['done'] >= job['count']:
+                    mission_done()
+                else:
+                    show_message('Delivered! Next one...')
+                    play('coin')
+                    next_package()
+            elif time_left <= 0:
+                drop_beam.enabled = False
+                mission_failed('Too slow!')
+    elif kind == 'buy':
+        status = f'Buy a {job["item"].lower()} in a shop (walk in a door, press E at the counter)'
+    elif kind == 'fly':
+        status = f'Ram {"police " if job.get("police") else ""}cars at over 45 km/h{count}'
+        count = ''
+    elif kind == 'race':
+        if job['stage'] == 'get a car':
+            status = 'Get in a car to start the race (E next to a car)'
+            if current_car:
+                job['stage'], time_left = 'go', job['time']
+                next_checkpoint()
+                show_message('GO!', '#7dffb0')
+                play('whoop', 0.6)
+        else:
+            time_left -= time.dt
+            status = f'Checkpoint {job["done"] + 1}/{job["count"]}: {distance_xz(me, pickup_beam):.0f} m, {time_left:.0f} s left'
+            count = ''
+            if distance_xz(me, pickup_beam) < 6:
+                job['done'] += 1
+                play('coin')
+                if job['done'] >= job['count']:
+                    pickup_beam.enabled = False
+                    mission_done()
+                else:
+                    next_checkpoint()
+            elif time_left <= 0:
+                pickup_beam.enabled = False
+                mission_failed('Out of time!')
+    else:  # escape
+        if job['stage'] == 'heat':
+            status = f'Cause trouble until you have {job["stars"]} stars (shoot, ram police...)'
+            if wanted >= job['stars']:
+                job['stage'] = 'lose'
+                show_message('Now lose them!', '#ffd23f')
+        else:
+            status = 'Lose the police: get far away or hide in a shop'
+            if wanted == 0:
+                mission_done()
+    job_text.text = head + status + count
 
 
 def raise_heat(stars, at_least=0):
@@ -1069,6 +1313,7 @@ def buy(k):
     clerk.say(random.choice(['Thanks!', 'Enjoy!', 'Come again!']))
     show_message(f'Bought: {item}')
     refresh_shop()
+    mission_event('buy', item=item)
 
 
 def finish_ice_cream():
@@ -1105,6 +1350,7 @@ def start_game(key):
         give_gun('pistol', quiet=True)
         armour = 50
     player.say(f"Hi, I'm {HEROES[key]['name'].split()[0]}!", me=True)
+    start_mission()
 
 
 # ---------- Doors, cars, talking ----------------------------------------------
@@ -1231,7 +1477,7 @@ def input(key):
 
 # ---------- The game loop ---------------------------------------------------
 def update():
-    global cash, mission, time_left, wanted, heat_cool, cop_timer, escape_time, bust_time, cops_spoke, boost_time
+    global cash, time_left, wanted, heat_cool, cop_timer, escape_time, bust_time, cops_spoke, boost_time
     global health, fire_cool, reload_time, aim_time, hurt_flash, aim_target
 
     if choose_menu.enabled or shop_menu.enabled:      # the world waits while a menu is open
@@ -1321,8 +1567,18 @@ def update():
 
     # 2. Everyone else thinks for themselves
     target = inside['outside'] if inside else me.position          # where the police think you are
-    for car in cars:
-        if car.kind == 'traffic':
+    for car in cars[:]:
+        if car.flying:
+            car.fly()
+        elif car.kind == 'wreck' and car is not current_car:
+            car.gone_time -= time.dt
+            if car.gone_time <= 0 and distance_xz(car, me) > 40:     # towed away; a new car joins the traffic
+                cars.remove(car)
+                destroy(car)
+                fresh = Car(Vec3(0, 0, 0), color.hex(random.choice(PAINTS)), kind='traffic')
+                fresh.start_route()
+                cars.append(fresh)
+        elif car.kind == 'traffic':
             car.think()
         elif car.kind == 'police':
             car.chase(target)
@@ -1435,26 +1691,7 @@ def update():
             play('pickup')
             show_message('First-aid kit: health full')
     cash_text.text = f'${cash}'
-    if mission == 'pickup':
-        job_text.text = f'Pick up the package: {distance_xz(target, pickup_beam):.0f} m'
-        if distance_xz(me, pickup_beam) < 5:
-            mission = 'deliver'
-            drop_beam.position, pickup_beam.enabled, drop_beam.enabled = random_road_spot(), False, True
-            time_left = distance_xz(pickup_beam, drop_beam) / 10 + 15
-            show_message('Package loaded!')
-            play('coin')
-    else:
-        time_left -= time.dt
-        job_text.text = f'Deliver it: {distance_xz(target, drop_beam):.0f} m, {time_left:.0f} s left'
-        if distance_xz(me, drop_beam) < 5:
-            reward = 200 + int(time_left * 10)
-            cash += reward
-            show_message(f'Delivered! +${reward}')
-            play('delivered')
-            new_job()
-        elif time_left <= 0:
-            show_message('Too slow!')
-            new_job()
+    update_mission(me)
 
 
 def is_on_sidewalk(pos):
@@ -1472,5 +1709,9 @@ set_hero('maya')
 #     (Plant them BEFORE forest.build() is called.)
 #  4. Give glass towers a green tint: change their `tint` colour.
 #  5. In city_shader.py, change 'exposure' to 1.3. What happens? And 0.7?
+#  6. Add a Level 4 to LEVELS with your own missions (e.g. a race with 8 checkpoints).
+#  7. Make flying cars go higher: change the 0.3 in launch() (vel = ... power * 0.3).
+#  8. Invent a new mission kind, e.g. 'shoot' a number of targets: add it to
+#     update_mission() and report hits with mission_event(...).
 
 app.run()
