@@ -52,7 +52,11 @@ kbd{font:600 13px Rubik,sans-serif;min-width:30px;text-align:center;padding:3px 
 .bub::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:#fff}
 .bub.me{background:var(--sun)}.bub.me::after{border-top-color:var(--sun)}
 .lbl{margin:0 0 8px!important;font-weight:800;color:var(--ink)!important}
-.who,.items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.who,.items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 18px}.who{grid-template-columns:repeat(3,minmax(0,1fr))}
+#life{width:150px;height:9px;background:rgba(0,0,0,.45);border-radius:5px;margin-top:5px;overflow:hidden;position:relative}#life i{position:absolute;inset:0 auto 0 0;background:#ff4f5e}#life b{position:absolute;left:0;bottom:0;height:3px;background:#5aa9ff}
+#gun{font-weight:800;font-size:15px;margin-top:4px}#gun small{font-weight:600;opacity:.8}
+#aim{position:fixed;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid #ff4f5e;border-radius:50%;pointer-events:none;z-index:2;box-shadow:0 0 0 2px rgba(0,0,0,.35)}#aim[hidden]{display:none}
+#hurt{position:fixed;inset:0;z-index:3;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(220,20,40,.6))}
 .who button,.items button{font:400 14px/1.35 Rubik,sans-serif;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--mut);cursor:pointer;text-align:left}
 .who button b{display:block;font:24px/1.1 Anton,Impact,sans-serif;color:var(--ink)}
 .who button[aria-pressed=true]{border-color:var(--coral);box-shadow:inset 0 0 0 2px var(--coral)}
@@ -60,20 +64,20 @@ kbd{font:600 13px Rubik,sans-serif;min-width:30px;text-align:center;padding:3px 
 .items button b{display:block;font-weight:800;color:var(--ink)}.items .p{font:22px Anton,Impact,sans-serif;color:var(--teal)}
 .items button:disabled{opacity:.45;cursor:not-allowed}
 .who button:focus-visible,.items button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
-@media(max-width:600px){#cash{font-size:32px}#stars{font-size:20px}#map{width:120px;height:120px}#job{top:auto;bottom:96px;font-size:13px}.keys{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.who{grid-template-columns:minmax(0,1fr)}#cash{font-size:32px}#stars{font-size:20px}#map{width:120px;height:120px}#job{top:auto;bottom:96px;font-size:13px}.keys{grid-template-columns:minmax(0,1fr)}}
 @media(pointer:coarse){#map{top:14px;bottom:auto;right:12px;width:110px;height:110px}#spd{bottom:96px}#hint{bottom:150px}}
 @media(prefers-reduced-motion:reduce){#stars.blink b.on{animation:none}}
 </style></head><body>
 <div id="game"></div>
-<div class="hud" id="tl"><div id="cash">$0</div><div id="stars"><b>★</b><b>★</b><b>★</b><b>★</b><b>★</b></div><div id="name"></div><div id="radio"></div></div>
+<div class="hud" id="tl"><div id="cash">$0</div><div id="stars"><b>★</b><b>★</b><b>★</b><b>★</b><b>★</b></div><div id="life"><i></i><b></b></div><div id="name"></div><div id="gun"></div><div id="radio"></div></div>
 <div class="hud" id="job">Waiting for a job…</div>
 <div class="hud" id="spd" hidden><div class="n">0</div><small>km/h</small><div id="hp"><i></i></div></div>
 <canvas class="hud" id="map" width="360" height="360"></canvas>
 <div class="hud" id="hint"></div>
 <div class="hud" id="toast"></div>
 <div class="hud" id="banner"></div>
-<div id="fade"></div>
-<div id="touch" hidden><div><button data-k="KeyA" aria-label="Left">◀</button><button data-k="KeyD" aria-label="Right">▶</button></div><div><button data-k="KeyR" aria-label="Change radio station">♪</button><button data-k="ShiftLeft" aria-label="Run">⚡</button><button data-k="KeyE" aria-label="Car or door">E</button><button data-k="KeyS" aria-label="Brake">▼</button><button data-k="KeyW" aria-label="Go">▲</button></div></div>
+<div id="fade"></div><div id="hurt"></div><div id="aim" hidden></div>
+<div id="touch" hidden><div><button data-k="KeyA" aria-label="Left">◀</button><button data-k="KeyD" aria-label="Right">▶</button></div><div><button data-k="KeyQ" aria-label="Change radio station">♪</button><button data-k="KeyF" aria-label="Shoot">🔫</button><button data-k="KeyR" aria-label="Reload">↻</button><button data-k="ShiftLeft" aria-label="Run">⚡</button><button data-k="KeyE" aria-label="Car or door">E</button><button data-k="KeyS" aria-label="Brake">▼</button><button data-k="KeyW" aria-label="Go">▲</button></div></div>
 
 <div class="ov" id="title"><div class="card">
  <div class="top"><svg viewBox="0 0 190 120" aria-hidden="true"><circle cx="120" cy="92" r="46" fill="#ffd23f"/><rect x="0" y="96" width="190" height="24" fill="#1fb5a8"/><g fill="#2a1712"><path d="M60 120 q4-40 -4-70 l4 0 q8 30 6 70z"/><path d="M58 50 q-26-6 -38 8 q16-4 38-6z M58 50 q22-14 40-6 q-20 0 -40 8z M58 50 q-10-20 -28-22 q14 10 26 24z M58 50 q14-18 32-16 q-18 4 -30 18z"/></g></svg>
@@ -81,19 +85,20 @@ kbd{font:600 13px Rubik,sans-serif;min-width:30px;text-align:center;padding:3px 
  <div class="body">
   <p>A pocket-sized open-world crime caper. Steal a ride, run hot deliveries across a sunny beach city, grab loose cash, and shake off the cops before they box you in.</p>
   <p class="lbl">Who do you want to play?</p>
-  <div class="who"><button data-g="female" aria-pressed="true"><b>Maya Reyes</b>Courier. Knows every shortcut in town.</button><button data-g="male" aria-pressed="false"><b>Leo Brooks</b>Ex-surfer. Drives a little too fast.</button></div>
+  <div class="who"><button data-h="maya" aria-pressed="true"><b>Maya Reyes</b>Courier. Knows every shortcut in town.</button><button data-h="leo" aria-pressed="false"><b>Leo Brooks</b>Ex-surfer. Drives a little too fast.</button><button data-h="sam" aria-pressed="false"><b>Sam Cruz</b>Off-duty cop in uniform. Starts with a pistol and body armour.</button></div>
   <div class="keys">
    <div><kbd>W</kbd><kbd>S</kbd> drive / walk</div><div><kbd>A</kbd><kbd>D</kbd> steer / turn</div>
    <div><kbd>E</kbd> car in / out · go through doors</div><div><kbd>Space</kbd> handbrake</div>
-   <div><kbd>Shift</kbd> hold to run on foot</div><div><kbd>R</kbd> change radio station</div>
-   <div><kbd>H</kbd> horn</div><div><kbd>G</kbd> switch Maya / Leo</div>
+   <div><kbd>Shift</kbd> hold to run on foot</div><div><kbd>Q</kbd> change radio station</div>
+   <div><kbd>F</kbd> / click shoot (hold)</div><div><kbd>R</kbd> reload · <kbd>C</kbd> switch gun</div>
+   <div><kbd>H</kbd> horn</div><div><kbd>G</kbd> switch character</div>
    <div><kbd>T</kbd> say "excuse me"</div><div><kbd>N</kbd> music on / off</div>
    <div><kbd>M</kbd> mute · <kbd>P</kbd> pause</div>
   </div>
   <button class="go" id="start">Start</button>
-  <p class="note" id="msg">Arrow keys work too. Carjacking or running people over raises your wanted level; stay out of sight to lose it.</p>
+  <p class="note" id="msg">Arrow keys work too. Guns are lying around town: walk over one to pick it up. Shooting, carjacking or running people over raises your wanted level. At 2 stars the police shoot back.</p>
  </div></div></div>
-<div class="ov" id="shopm" hidden><div class="card"><div class="body"><h2 id="shopName" style="margin:0 0 4px;font:40px/1.1 Anton,Impact,sans-serif">Shop</h2><p>You have <b id="shopCash">$0</b>. Click or press 1 to 6 to buy. <kbd>E</kbd> or <kbd>Esc</kbd> to step away.</p><div class="items" id="items"></div><button class="go" id="shopClose">Done</button></div></div></div>
+<div class="ov" id="shopm" hidden><div class="card"><div class="body"><h2 id="shopName" style="margin:0 0 4px;font:40px/1.1 Anton,Impact,sans-serif">Shop</h2><p>You have <b id="shopCash">$0</b>. Click or press 1 to 8 to buy. <kbd>E</kbd> or <kbd>Esc</kbd> to step away.</p><div class="items" id="items"></div><button class="go" id="shopClose">Done</button></div></div></div>
 <div class="ov" id="pause" hidden><div class="card"><div class="body"><h2 style="margin:0 0 6px;font:40px/1.1 Anton,Impact,sans-serif">Paused</h2><p>Take a breather. The cops will wait.</p><button class="go" id="resume">Resume</button></div></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -259,12 +264,17 @@ function pedMesh(c,gender,o={}){const g=new THREE.Group(),fem=gender==='female',
  if(fem){if(o.long??Math.random()<.5){add(g,cube(.21,.34,.06),hair,0,1.56,-.085);for(const s of[-1,1])add(g,cube(.03,.24,.09),hair,.1*s,1.61,-.03)}  // long hair
   else add(g,ballG,hair,0,1.6,-.14,.05,.13,.05)}                                                          // or a ponytail
  else if(o.beard??Math.random()<.25)add(g,cube(.13,.05,.03),hair,0,1.6,.09,1,1,1,false);                          // some men get a beard
+ if(o.uniform){const navy=mt(0x15203a),gold=mt(0xffc83d);                                              // police uniform: cap, badge, belt, radio
+  add(g,ballG,navy,0,1.75,-.01,.118,.072,.124);add(g,cube(.18,.018,.11),dark,0,1.745,.115);add(g,cube(.04,.035,.01),gold,0,1.79,.118,1,1,1,false);
+  add(g,cube(.045,.055,.012),gold,.08,1.36,.135,1,1,1,false);add(g,cyl(.175,.175,.06),dark,0,1.05,0,1,1,.72);add(g,cube(.05,.08,.04),dark,-.13,1.42,.12,1,1,1,false)}
  scene.add(g);return g}
 // t = where in the stride they are, amt = how big the steps are, run = 0 (walking) to 1 (sprinting)
 function swing(m,t,amt,run=0){const u=m.userData,s=Math.sin(t)*amt,c=Math.cos(t),[hl,hr,sl,sr]=u.limbs;
  hl.rotation.x=s;hr.rotation.x=-s;sl.rotation.x=-s*.9;sr.rotation.x=s*.9;                 // opposite arm and leg swing together
  u.knees[0].rotation.x=(Math.max(0,-c)*1.3+.08)*amt*(1+run);u.knees[1].rotation.x=(Math.max(0,c)*1.3+.08)*amt*(1+run);   // knee bends as the leg comes forward
- u.elbows[0].rotation.x=u.elbows[1].rotation.x=-(.2+run*1.1)}                             // runners bend their elbows
+ u.elbows[0].rotation.x=u.elbows[1].rotation.x=-(.2+run*1.1);
+ if(u.aim){sr.rotation.x=-1.45;u.elbows[1].rotation.x=0}}   // holding a gun up, pointing forward
+//                             // runners bend their elbows
 // faster = quicker steps, bigger swing and a forward lean. Returns how much they are running (0..1)
 function animate(m,speed,dt){const u=m.userData,run=clamp((speed-3.5)/4,0,1);u.ph+=(3.2+speed*1.3)*dt;swing(m,u.ph,speed>.1?Math.min(1,.38+speed*.07):0,run);return run}
 const inb=(i,j)=>i>=0&&i<=N&&j>=0&&j<=N;
@@ -289,18 +299,21 @@ for(let k=0;k<44;k++){const i=Math.floor(rnd(0,N)),j=Math.floor(rnd(0,N)),jog=Ma
  [p.x,p.z]=perPt(p,p.t);peds.push(p)}
 const START={x:W,z:W/2+6,h:0};
 // the two characters you can play
-const HEROES={female:{name:'Maya Reyes',shirt:0xff6b5b,look:{skin:0xc68642,hair:0x1b1b1b,pant:0x33415c,skirt:false,long:true}},
- male:{name:'Leo Brooks',shirt:0x1fb5a8,look:{skin:0xe0ac69,hair:0x3b2416,pant:0x2b2d42,beard:false}}};
-const P={x:START.x,z:START.z,h:START.h,mode:'foot',car:null,inside:null,m:null,who:'female',gear:{},boost:0,boostK:1,ice:0};
+const HEROES={maya:{name:'Maya Reyes',gender:'female',shirt:0xff6b5b,look:{skin:0xc68642,hair:0x1b1b1b,pant:0x33415c,skirt:false,long:true}},
+ leo:{name:'Leo Brooks',gender:'male',shirt:0x1fb5a8,look:{skin:0xe0ac69,hair:0x3b2416,pant:0x2b2d42,beard:false}},
+ sam:{name:'Sam Cruz',gender:'male',shirt:0x1d2c4d,look:{skin:0x8d5524,hair:0x1b1b1b,pant:0x161a2b,beard:false,uniform:true}}};
+const P={x:START.x,z:START.z,h:START.h,mode:'foot',car:null,inside:null,m:null,who:'maya',gear:{},boost:0,boostK:1,ice:0,
+ guns:{},gun:null,hp:100,armor:0,fireT:0,reloadT:0,aimT:0,trig:false};   // guns you carry, health, body armour
 const shadeM=mat(0x111111),coneM=mat(0xd9a45b);
 // things you bought and wear: sunglasses, a cap, an ice cream in your hand
 function dress(){const u=P.m.userData;(u.gear||[]).forEach(o=>o.parent&&o.parent.remove(o));u.gear=[];
  const put=(par,ge,m,x,y,z,sx=1,sy=sx,sz=sx)=>{const o=new THREE.Mesh(ge,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);par.add(o);u.gear.push(o);return o};
  if(P.gear.shades){for(const s of[-1,1])put(P.m,cube(.062,.036,.014),shadeM,.042*s,1.695,.118);put(P.m,cube(.2,.012,.012),shadeM,0,1.707,.118)}
  if(P.gear.cap){put(P.m,ballG,mt(P.gear.cap),0,1.75,-.01,.118,.07,.124);put(P.m,cube(.17,.016,.11),mt(P.gear.cap),0,1.75,.115)}
- if(P.ice>0){const h=u.elbows[1];put(h,cyl(.035,.004,.13),coneM,0,-.2,.06);put(h,ballG,mt(0xffb3c7),0,-.19,.06,.042)}}
-function makePlayer(g){if(P.m)scene.remove(P.m);P.who=g;const h=HEROES[g];P.m=pedMesh(h.shirt,g,h.look);P.m.visible=P.mode==='foot';P.m.position.set(P.x,0,P.z);P.m.rotation.y=P.h;dress();$('name').textContent=h.name}
-makePlayer('female');
+ if(P.gun){const gm=gunMesh(P.gun);gm.position.set(0,-.27,.02);u.elbows[1].add(gm);u.gear.push(gm)}
+ else if(P.ice>0){const h=u.elbows[1];put(h,cyl(.035,.004,.13),coneM,0,-.2,.06);put(h,ballG,mt(0xffb3c7),0,-.19,.06,.042)}}
+function makePlayer(id){if(P.m)scene.remove(P.m);P.who=id;const h=HEROES[id];P.m=pedMesh(h.shirt,h.gender,h.look);P.m.visible=P.mode==='foot';P.m.position.set(P.x,0,P.z);P.m.rotation.y=P.h;dress();$('name').textContent=h.name}
+makePlayer('maya');
 // where the world thinks you are: your car, the shop door you went through, or you
 const ppos=()=>P.mode==='car'?P.car:P.inside?P.inside.pp:P;
 function marker(col){const g=new THREE.Group(),beam=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.2,40,20,1,true),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.3,side:THREE.DoubleSide,depthWrite:false}));
@@ -369,16 +382,18 @@ function bubDraw(){for(const b of bubs){bv.copy(b.m.position);bv.y+=2.1;const fa
 
 // ---------- buying things at the counter ----------
 const ITEMS=[{n:'Ice cream',p:6,d:'Carry a cone for a minute'},{n:'Cola',p:4,d:'Run a bit faster for 20 s'},{n:'Energy drink',p:15,d:'Run much faster for 45 s'},
- {n:'Sunglasses',p:40,d:'Look cool. Yours to keep'},{n:'Baseball cap',p:30,d:'A cap in a random colour'},{n:'Disguise kit',p:150,d:'Lose 2 wanted stars'}];
+ {n:'Sunglasses',p:40,d:'Look cool. Yours to keep'},{n:'Baseball cap',p:30,d:'A cap in a random colour'},{n:'Disguise kit',p:150,d:'Lose 2 wanted stars'},
+ {n:'Ammo box',p:25,d:'2 spare magazines for every gun you carry'},{n:'Body armour',p:60,d:'Soaks up most of the next 50 damage'}];
 function shopMenu(){$('shopName').textContent=P.inside.name;$('shopCash').textContent='$'+cash;const box=$('items');box.innerHTML='';
- ITEMS.forEach((it,k)=>{const b=document.createElement('button');b.innerHTML=`<span><b>${k+1}. ${it.n}</b>${k===3&&P.gear.shades?'You already have these':k===5&&!wanted?'No heat on you right now':it.d}</span><span class="p">$${it.p}</span>`;
-  b.disabled=cash<it.p||(k===5&&!wanted)||(k===3&&P.gear.shades);b.onclick=()=>buy(k);box.appendChild(b)})}
+ ITEMS.forEach((it,k)=>{const b=document.createElement('button');b.innerHTML=`<span><b>${k+1}. ${it.n}</b>${k===3&&P.gear.shades?'You already have these':k===5&&!wanted?'No heat on you right now':k===6&&!Object.keys(P.guns).length?'You have no gun yet':k===7&&P.armor>=50?'Already fully armoured':it.d}</span><span class="p">$${it.p}</span>`;
+  b.disabled=cash<it.p||(k===5&&!wanted)||(k===3&&P.gear.shades)||(k===6&&!Object.keys(P.guns).length)||(k===7&&P.armor>=50);b.onclick=()=>buy(k);box.appendChild(b)})}
 function openShop(){state='shop';$('shopm').hidden=false;shopMenu();say(clerk,pick(['Hi! What can I get you?','Welcome in!','Hey there!']));const f=$('items').querySelector('button:not(:disabled)');if(f)f.focus()}
 function closeShop(){state='play';$('shopm').hidden=true}
-function buy(k){const it=ITEMS[k];if(cash<it.p){toast('Not enough cash');return}if((k===5&&!wanted)||(k===3&&P.gear.shades))return;cash-=it.p;sfx.till();
+function buy(k){const it=ITEMS[k];if(cash<it.p){toast('Not enough cash');return}if((k===5&&!wanted)||(k===3&&P.gear.shades)||(k===6&&!Object.keys(P.guns).length)||(k===7&&P.armor>=50))return;cash-=it.p;sfx.till();
  if(k===0)P.ice=60;else if(k===1){P.boost=20;P.boostK=1.2}else if(k===2){P.boost=45;P.boostK=1.45}
  else if(k===3)P.gear.shades=true;else if(k===4)P.gear.cap=pick([0xff6b5b,0x1fb5a8,0xffd23f,0x3a86ff,0x2b2d42]);
- else{wanted=Math.max(0,wanted-2);evade=0;if(!wanted)clearCops()}
+ else if(k===5){wanted=Math.max(0,wanted-2);evade=0;if(!wanted)clearCops()}
+ else if(k===6){for(const id in P.guns)P.guns[id].ammo+=GUNS[id].mag*2}else P.armor=50;
  dress();say(clerk,pick(['Thanks!','Enjoy!','Come again!','Have a good one!']));toast(`Bought: ${it.n}`);shopMenu()}
 
 // ---------- audio: sfx, engine, siren, radio (all synthesized) ----------
@@ -409,6 +424,11 @@ const sfx={
  door:()=>play(t=>{hiss(t,.07,.25,'bandpass',1200);tone(180,t+.05,.08,'square',.05)}),
  horn:()=>play(t=>{tone(370,t,.4,'square',.06);tone(466,t,.4,'square',.06)}),
  till:()=>play(t=>{tone(1568,t,.08,'square',.06);tone(2093,t+.08,.3,'square',.06);hiss(t+.02,.12,.08,'highpass',5000)}),
+ shot:(id,vol=1)=>play(t=>{const big=id==='shotgun',small=id==='smg';hiss(t,big?.4:small?.08:.14,(big?.7:small?.35:.5)*vol,'lowpass',big?1100:small?3200:2400);tone(big?90:small?220:150,t,big?.25:.1,'square',(big?.25:.15)*vol,null,big?35:60)}),
+ reload:()=>play(t=>{tone(900,t,.04,'square',.05);hiss(t+.03,.05,.15,'highpass',3000);tone(600,t+.35,.05,'square',.06);hiss(t+.38,.06,.2,'highpass',2500)}),
+ click:()=>play(t=>tone(1800,t,.03,'square',.05)),
+ pickup:()=>play(t=>[523,784,1047].forEach((f,i)=>tone(f,t+i*.06,.15,'square',.06))),
+ hurt:()=>play(t=>{tone(220,t,.15,'sawtooth',.08,null,120);hiss(t,.08,.15,'lowpass',800)}),
  whoop:()=>play(t=>{for(let k=0;k<2;k++){tone(450,t+k*.6,.3,'square',.07,null,1300);tone(1300,t+k*.6+.3,.28,'square',.07,null,450)}})};   // police "whoop whoop"
 // a real voice, using the browser's built-in text-to-speech
 function speak(text){if(!A.on||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=1.05;u.pitch=.7;speechSynthesis.speak(u)}catch(e){}}
@@ -424,7 +444,7 @@ function sched(){const c=A.ctx,s=STATIONS[A.st];if(!s||c.state!=='running'){A.ne
   else if(s.lead==='stab'&&(i===6||i===14))for(const n of q)tone(hz(r+12+n),t,sp*.8,'square',.03,d);
   else if(s.lead==='melody'&&i%4===2&&Math.random()<.6)tone(hz(r+24+pick([0,2,4,7,9])),t,sp*3,'triangle',.06,d);
   A.next+=sp;A.step++}}
-function tuneLabel(){$('radio').textContent=!A.mus?'♪ music off (N)':STATIONS[A.st]?'♪ '+STATIONS[A.st].name:'♪ radio off (R)'}
+function tuneLabel(){$('radio').textContent=!A.mus?'♪ music off (N)':STATIONS[A.st]?'♪ '+STATIONS[A.st].name:'♪ radio off (Q)'}
 function radioNext(){A.st=(A.st+1)%STATIONS.length;A.step=0;A.mus=true;toast(`Radio: ${STATIONS[A.st]?STATIONS[A.st].name:'Off'}`);tuneLabel()}
 function audioTick(){if(!A.ctx)return;const t=A.ctx.currentTime,car=P.mode==='car';
  A.master.gain.setTargetAtTime(A.on?.8:0,t,.05);
@@ -456,8 +476,9 @@ function leave(){const d=P.inside;P.inside=null;Object.assign(P,{x:d.ox+d.nx*.6,
 function act(){if(state!=='play')return;
  if(P.inside){if(Math.hypot(P.x-EXIT.x,P.z-EXIT.z)<2.6)leave();else if(Math.hypot(P.x-SHOPPT.x,P.z-SHOPPT.z)<2.2)openShop();else toast('Go to the counter to buy, or the EXIT to leave');return}
  if(P.mode==='foot'){const d=nearDoor();if(d)return enter(d)}useCar()}
-function clearCops(){for(const c of cars.filter(c=>c.kind==='police'))removeCar(c)}
-function busted(){banner('BUSTED');sfx.bust();speak('Busted!');const fine=Math.min(cash,300);cash-=fine;toast(fine?`Bail paid: −$${fine}`:'Released with a warning');
+function clearCops(){for(const c of cars.filter(c=>c.kind==='police'))removeCar(c);for(const f of officers.slice())removeOfficer(f)}
+function busted(){banner('BUSTED');sfx.bust();speak('Busted!');const fine=Math.min(cash,300);cash-=fine;toast(fine?`Bail paid: −$${fine}. The police kept your guns.`:'Released with a warning. The police kept your guns.');
+ loseGuns();
  if(P.mode==='car')exitCar();wanted=0;evade=0;bustT=0;clearCops();Object.assign(P,{x:START.x,z:START.z,h:START.h})}
 function newJob(){const a=spot();let b;do b=spot();while(Math.hypot(b.x-a.x,b.z-a.z)<170);Object.assign(job,{stage:1,pick:a,drop:b});
  mPick.position.set(a.x,0,a.z);mPick.visible=true;mDrop.visible=false;toast('New delivery job: follow the yellow beam')}
@@ -485,9 +506,125 @@ function talk(){if(P.mode!=='foot')return;say(P.m,pick(['Excuse me!','Coming thr
   if(Math.hypot(P.x-clerk.position.x,P.z-clerk.position.z)<6)say(clerk,'Come to the counter to buy!');return}
  for(const p of peds)if(p.st!=='in'&&p.st!=='down'&&Math.hypot(p.x-P.x,p.z-P.z)<5){dodge(p);if(Math.random()<.7)say(p.m,pick(REPLY))}}
 
+// ---------- guns, health, body armour and police officers on foot ----------
+const GUNS={pistol:{name:'Pistol',dmg:34,rate:.28,mag:12,reload:1.2,range:45,spread:.03,pellets:1,ammo:36},
+ smg:{name:'SMG',dmg:18,rate:.085,mag:30,reload:1.8,range:38,spread:.07,pellets:1,ammo:90},
+ shotgun:{name:'Shotgun',dmg:22,rate:.8,mag:6,reload:2.2,range:22,spread:.12,pellets:6,ammo:18}};
+const ang=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));   // how far apart two directions are
+const gunM=mat(0x1b1b1f),woodM=mat(0x6b4423);
+// a gun that sits in the right hand; its barrel points along the forearm (-y)
+function gunMesh(id){const g=new THREE.Group(),L=id==='pistol'?.17:id==='smg'?.3:.55,put=(ge,m,x,y,z)=>{const o=new THREE.Mesh(ge,m);o.position.set(x,y,z);g.add(o)};
+ put(cube(.045,L,.06),gunM,0,.05-L/2,0);put(cube(.035,.045,.1),id==='shotgun'?woodM:gunM,0,.02,-.06);     // body + grip
+ if(id==='smg')put(cube(.03,.045,.13),gunM,0,-.09,-.08);                                               // magazine
+ if(id==='shotgun')put(cube(.05,.22,.07),woodM,0,.15,0);                                               // stock
+ return g}
+// ---- effects: muzzle flashes and bullet tracers ----
+const fx=[],flashM=new THREE.MeshBasicMaterial({color:0xffd27a,transparent:true}),trM=new THREE.LineBasicMaterial({color:0xfff2b0,transparent:true});
+function flash(x,y,z,s=.22){const m=new THREE.Mesh(ballG,flashM.clone());m.scale.setScalar(s);m.position.set(x,y,z);scene.add(m);fx.push({m,t:.06,T:.06})}
+function tracer(x0,y0,z0,x1,y1,z1){const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x0,y0,z0),new THREE.Vector3(x1,y1,z1)]);const m=new THREE.Line(g,trM.clone());scene.add(m);fx.push({m,t:.09,T:.09})}
+function fxTick(dt){for(let k=fx.length;k--;){const f=fx[k];f.t-=dt;f.m.material.opacity=Math.max(0,f.t/f.T);if(f.t<=0){scene.remove(f.m);f.m.material.dispose();if(f.m.isLine)f.m.geometry.dispose();fx.splice(k,1)}}}
+// ---- pickups: guns lying around town, and first-aid kits ----
+const gunPicks=[],kits=[],ringG=new THREE.TorusGeometry(.8,.06,6,20),ringM=new THREE.MeshBasicMaterial({color:0xffd23f});
+const kitM=new THREE.MeshLambertMaterial({color:0xffffff,emissive:0x553333}),crossM=new THREE.MeshBasicMaterial({color:0xff2a3a});
+function pickMesh(id){const o=new THREE.Group(),g=gunMesh(id),r=new THREE.Mesh(ringG,ringM);g.rotation.z=Math.PI/2;g.scale.setScalar(2.6);r.rotation.x=Math.PI/2;r.position.y=-.75;o.add(g,r);scene.add(o);return o}
+function dropGun(id,x,z){gunPicks.push({id,m:pickMesh(id),x,z,t:0,temp:true,life:25})}
+for(let k=0;k<9;k++){const id=['pistol','smg','shotgun'][k%3],s=spot();gunPicks.push({id,m:pickMesh(id),x:s.x,z:s.z,t:0})}
+for(let k=0;k<5;k++){const m=new THREE.Group();m.add(box(.7,.5,.5,kitM),box(.42,.12,.52,crossM),box(.12,.42,.52,crossM));scene.add(m);const s=spot();kits.push({m,x:s.x,z:s.z,t:0})}
+function giveGun(id,quiet){const G=GUNS[id],fresh=!P.guns[id];if(fresh)P.guns[id]={mag:G.mag,ammo:G.ammo};else P.guns[id].ammo+=G.ammo;
+ P.gun=id;P.reloadT=0;if(P.m)dress();if(!quiet){sfx.pickup();toast(fresh?`Picked up a ${G.name}! F or click to shoot, R to reload`:`+${G.ammo} ${G.name} ammo`)}}
+function loseGuns(){P.guns={};P.gun=null;P.reloadT=0;if(P.who==='sam')giveGun('pistol',true);else dress()}   // Sam keeps a service pistol
+function pickupsTick(dt){const pp=ppos();
+ for(const g of gunPicks.slice()){
+  if(g.t>0){if((g.t-=dt)<=0){Object.assign(g,spot());g.m.visible=true}continue}
+  if(g.temp&&(g.life-=dt)<=0){scene.remove(g.m);gunPicks.splice(gunPicks.indexOf(g),1);continue}
+  g.m.position.set(g.x,1+Math.sin(clock*3+g.x)*.2,g.z);g.m.rotation.y=clock*1.5;
+  if(!P.inside&&Math.hypot(pp.x-g.x,pp.z-g.z)<2.4){giveGun(g.id);if(g.temp){scene.remove(g.m);gunPicks.splice(gunPicks.indexOf(g),1)}else{g.t=30;g.m.visible=false}}}
+ for(const k of kits){
+  if(k.t>0){if((k.t-=dt)<=0){Object.assign(k,spot());k.m.visible=true}continue}
+  k.m.position.set(k.x,1+Math.sin(clock*3+k.z)*.2,k.z);k.m.rotation.y=clock*1.5;
+  if(!P.inside&&P.hp<100&&Math.hypot(pp.x-k.x,pp.z-k.z)<2.4){P.hp=100;k.t=40;k.m.visible=false;sfx.pickup();toast('First-aid kit: health full')}}}
+// ---- your guns ----
+function switchGun(){if(P.mode!=='foot')return;const ids=[null,...Object.keys(P.guns)];if(ids.length<2)return toast('No guns yet: walk over a spinning gun');
+ P.gun=ids[(ids.indexOf(P.gun)+1)%ids.length];P.reloadT=0;dress();sfx.click();toast(P.gun?GUNS[P.gun].name:'Fists (gun put away)')}
+function reload(){if(state!=='play'||!P.gun||P.reloadT>0)return;const g=P.guns[P.gun],G=GUNS[P.gun];if(g.mag>=G.mag)return;
+ if(!g.ammo)return toast('No spare ammo. Buy some at a shop');P.reloadT=G.reload;sfx.reload()}
+// everyone and everything a bullet can hit
+function targets(){const T=[];for(const p of peds)if(p.st!=='down'&&p.st!=='in')T.push({o:p,k:'ped',x:p.x,z:p.z,y:1.2});
+ for(const f of officers)if(f.st!=='down')T.push({o:f,k:'cop',x:f.x,z:f.z,y:1.2});
+ for(const c of cars)if(c.kind!=='wreck'&&c!==P.car)T.push({o:c,k:'car',x:c.x,z:c.z,y:.8});return T}
+function los(x0,z0,x1,z1){const n=Math.ceil(Math.hypot(x1-x0,z1-z0)/1.2);for(let i=1;i<n;i++){const t=i/n;if(hit(x0+(x1-x0)*t,z0+(z1-z0)*t,0))return false}return true}   // nothing solid in between?
+// auto-aim: the target closest to where you are facing (people first, then cars)
+function aimAt(range){let best=null,bs=1e9;for(const t of targets()){const dx=t.x-P.x,dz=t.z-P.z,d=Math.hypot(dx,dz);if(d>range||d<.4)continue;
+ const a=ang(Math.atan2(dx,dz),P.h);if(a>.35)continue;const s=a*30+d*.4+(t.k==='car'?6:t.k==='cop'?-2:0);if(s<bs&&los(P.x,P.z,t.x,t.z)){bs=s;best=t}}return best}
+let shotAt=-9,shotX=0,shotZ=0,hurtA=0;
+function fire(){const id=P.gun,G=GUNS[id],g=P.guns[id];if(P.reloadT>0||P.fireT>0)return;
+ if(!g.mag){if(g.ammo)reload();else{sfx.click();P.fireT=.35;toast('Out of ammo. Find another gun or buy ammo at a shop')}return}
+ g.mag--;P.fireT=G.rate;P.aimT=1.5;sfx.shot(id);shotAt=clock;shotX=P.x;shotZ=P.z;
+ const t=P.target;if(t)P.h=Math.atan2(t.x-P.x,t.z-P.z);                                  // turn to face what you aim at
+ const gy=onWalk(P.x,P.z)?.3:0,ox=P.x+Math.sin(P.h)*.75+Math.cos(P.h)*.25,oz=P.z+Math.cos(P.h)*.75-Math.sin(P.h)*.25,oy=gy+1.4;flash(ox,oy,oz);
+ const hits=new Map();
+ for(let k=0;k<G.pellets;k++){const a=P.h+rnd(-G.spread,G.spread);let end=G.range,ht=null;
+  if(t){const d=Math.hypot(t.x-P.x,t.z-P.z);if(Math.sin(ang(a,Math.atan2(t.x-P.x,t.z-P.z)))*d<(t.k==='car'?1.5:.55)){ht=t;end=d}}
+  if(!ht)for(let s=1;s<G.range;s++)if(hit(P.x+Math.sin(a)*s,P.z+Math.cos(a)*s,0)){end=s;break}   // bullets stop at walls
+  const ex=P.x+Math.sin(a)*end,ez=P.z+Math.cos(a)*end;tracer(ox,oy,oz,ex,ht?(onWalk(ex,ez)?.3:0)+ht.y:oy-.2,ez);
+  if(ht)hits.set(ht,(hits.get(ht)||0)+G.dmg)}
+ for(const[h,d]of hits)damage(h,d);
+ if(!hits.size&&wanted<1&&peds.some(p=>p.st!=='in'&&(p.x-P.x)**2+(p.z-P.z)**2<500))heat(1)}   // someone heard the shots
+// raise the wanted level by n (at most once every 1.5 s) and to at least min
+function heat(n,min=0){const w=wanted;if(wcool<=0){wcool=1.5;wanted=Math.min(5,wanted+n)}wanted=Math.max(wanted,min);if(wanted!==w){evade=0;sfx.alert()}}
+function knockDown(p,t=15){p.st='down';p.timer=t;p.hp=60;p.m.userData.aim=false;p.m.rotation.x=-Math.PI/2;p.m.position.y=(onWalk(p.x,p.z)?.3:0)+.12}
+function scare(p,x,z){p.st='flee';p.timer=rnd(3,5);p.fh=Math.atan2(p.x-x,p.z-z);if(Math.random()<.25)say(p.m,pick(['Aaah!','Help!','Run!','Call the cops!']))}
+function damage(t,n){const o=t.o;
+ if(t.k==='car'){if(o.kind==='police')heat(1,2);o.hp-=n*.5;if(o.kind==='traffic')o.v=0;if(o.hp<=0)wreck(o);return}
+ if(t.k==='cop'){o.hp-=n;heat(1,2);if(o.hp<=0){downOfficer(o);toast('Officer down! The police are furious')}else if(Math.random()<.5)say(o.m,pick(['Officer hit!','Shots fired!','Need backup!']));return}
+ o.hp=(o.hp??60)-n;heat(1);if(o.hp<=0){knockDown(o);say(o.m,'Ugh…')}else{say(o.m,pick(['Ow!','Aah!','Stop!']));scare(o,P.x,P.z)}}
+function hurtPlayer(n){if(P.mode==='car'){P.car.hp-=n*.8;shake=Math.min(.3,shake+.1);if(P.car.hp<=0)wreck(P.car);return}
+ const a=Math.min(P.armor,n*.7);P.armor-=a;P.hp-=n-a;hurtA=.9;sfx.hurt();if(P.hp<=0)wasted()}
+function wasted(){banner('WASTED');sfx.bust();speak('Wasted');const fee=Math.min(cash,200);cash-=fee;toast(fee?`Hospital bill: −$${fee}. You dropped your guns.`:'Patched up for free. You dropped your guns.');
+ if(P.mode==='car')exitCar();loseGuns();wanted=0;evade=0;bustT=0;clearCops();P.hp=100;P.armor=P.who==='sam'?50:0;Object.assign(P,{x:START.x,z:START.z,h:START.h});fade()}
+// ---- police officers on foot: they jump out of police cars ----
+const officers=[];
+function makeOfficer(x,z){const fem=Math.random()<.3,m=pedMesh(0x1d2c4d,fem?'female':'male',{pant:0x161a2b,uniform:true,skirt:false,long:false,beard:false});
+ const gm=gunMesh('pistol');gm.position.set(0,-.27,.02);m.userData.elbows[1].add(gm);
+ const f={m,x,z,h:0,hp:100,st:'run',fireT:rnd(.6,1.4)};m.position.set(x,0,z);officers.push(f);return f}
+function removeOfficer(f){f.m.visible=false;scene.remove(f.m);officers.splice(officers.indexOf(f),1)}
+function downOfficer(f){f.st='down';f.timer=10;f.m.userData.aim=false;f.m.rotation.x=-Math.PI/2;f.m.position.y=(onWalk(f.x,f.z)?.3:0)+.12;dropGun('pistol',f.x+.8,f.z)}
+function officersTick(dt,pp){
+ for(const f of officers.slice()){const gy=onWalk(f.x,f.z)?.3:0;
+  if(f.st==='down'){if((f.timer-=dt)<=0)removeOfficer(f);continue}
+  const dx=pp.x-f.x,dz=pp.z-f.z,d=Math.hypot(dx,dz);let spd=0;f.fireT-=dt;
+  if(d>90){removeOfficer(f);continue}                                    // left far behind
+  f.h=turn(f.h,Math.atan2(dx,dz),Math.min(1,dt*8));
+  const see=!P.inside&&d<26&&los(f.x,f.z,pp.x,pp.z),shoot=wanted>=2&&see;
+  f.m.userData.aim=shoot;
+  if(shoot&&d<16){if(f.fireT<=0){f.fireT=rnd(.8,1.2);                    // stand still and fire
+    const ox=f.x+Math.sin(f.h)*.75+Math.cos(f.h)*.25,oz=f.z+Math.cos(f.h)*.75-Math.sin(f.h)*.25,oy=gy+1.4;
+    sfx.shot('pistol',clamp(1-d/50,.25,.8));flash(ox,oy,oz,.18);
+    const ok=Math.random()<(P.mode==='car'?.55:.35)*(d<7?1.4:1),mx=ok?0:rnd(-2,2),mz=ok?0:rnd(-2,2);
+    tracer(ox,oy,oz,pp.x+mx,(onWalk(pp.x,pp.z)?.3:0)+(P.mode==='car'?.9:1.2),pp.z+mz);if(ok)hurtPlayer(8);
+    if(Math.random()<.15)say(f.m,pick(['Drop the weapon!','Get down!','Stop resisting!']))}}
+  else if(!P.inside&&d>1.4){spd=wanted>=2?6.5:6;                        // run after you (around walls if needed)
+   for(const o of[0,.7,-.7,1.4,-1.4]){const a=f.h+o,nx=f.x+Math.sin(a)*spd*dt,nz=f.z+Math.cos(a)*spd*dt;if(!hit(nx,nz,.35)){f.x=nx;f.z=nz;break}}}
+  const run=animate(f.m,spd,dt);
+  f.m.position.set(f.x,gy+(spd?Math.abs(Math.sin(f.m.userData.ph))*(.025+run*.05):0),f.z);f.m.rotation.set(run*.2,f.h,0)}}
+// ---- every frame ----
+function combatTick(dt){fxTick(dt);P.fireT-=dt;if(P.aimT>0)P.aimT-=dt;
+ if(hurtA>0){hurtA-=dt*1.4;$('hurt').style.opacity=Math.max(0,hurtA)}
+ if(P.reloadT>0&&(P.reloadT-=dt)<=0&&P.gun){const g=P.guns[P.gun],n=Math.min(GUNS[P.gun].mag-g.mag,g.ammo);g.mag+=n;g.ammo-=n}
+ if(!wanted&&P.hp<100)P.hp=Math.min(100,P.hp+dt*2);                     // slowly heal when nobody is after you
+ const can=P.gun&&P.mode==='foot'&&!P.inside,trig=keys.KeyF||keys.Mouse;
+ P.target=can?aimAt(GUNS[P.gun].range):null;
+ if(can&&trig)fire();
+ P.m.userData.aim=!!(can&&(trig||P.aimT>0))}
+const av=new THREE.Vector3();
+function gunHud(){const g=P.gun&&P.guns[P.gun];
+ $('gun').innerHTML=g?`${GUNS[P.gun].name} ${P.reloadT>0?'<small>reloading…</small>':`${g.mag}<small> / ${g.ammo}</small>`}`:Object.keys(P.guns).length?'Fists <small>(C to switch)</small>':'';
+ $('life').firstChild.style.width=Math.max(0,P.hp)+'%';$('life').lastChild.style.width=P.armor*2+'%';
+ const el=$('aim'),t=state==='play'&&P.target;if(t){av.set(t.x,(onWalk(t.x,t.z)?.3:0)+t.y,t.z).project(camera);el.style.left=(av.x+1)/2*innerWidth+'px';el.style.top=(1-av.y)/2*innerHeight+'px'}el.hidden=!t||av.z>1}
+
 // ---------- update ----------
 function update(dt){
- clock+=dt;wcool-=dt;bubTick(dt);if(P.boost>0)P.boost-=dt;if(P.ice>0&&(P.ice-=dt)<=0)dress();dayT=(dayT+dt/300)%1;
+ clock+=dt;wcool-=dt;bubTick(dt);combatTick(dt);if(P.boost>0)P.boost-=dt;if(P.ice>0&&(P.ice-=dt)<=0)dress();dayT=(dayT+dt/300)%1;
  const fw=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),tr=(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);
  if(P.mode==='foot'){const H=P.inside?hitIn:hit,run=keys.ShiftLeft||keys.ShiftRight;P.h+=tr*2.8*dt;
   const sp=fw*(fw<0?3:run?11*(P.boost>0?P.boostK:1):6),nx=P.x+Math.sin(P.h)*sp*dt,nz=P.z+Math.cos(P.h)*sp*dt;   // jog 6 m/s, hold Shift to sprint 11 m/s
@@ -505,11 +642,14 @@ function update(dt){
   if(bump){c.x=ox;c.z=oz;const imp=Math.abs(v);if(imp>9){c.hp-=imp*.7;sfx.crash(Math.min(1,imp/35));shake=Math.min(.6,imp/50);if(other&&other.kind==='police')addWanted(1)}if(other&&other.kind==='traffic')other.v=0;v*=-.25}
   c.v=v;
   if(Math.abs(v)>5)for(const p of peds)if(p.st!=='down'&&p.st!=='in'&&(p.x-c.x)**2+(p.z-c.z)**2<5){p.st='down';p.timer=12;p.m.rotation.x=-Math.PI/2;p.m.position.y=(onWalk(p.x,p.z)?.3:0)+.12;addWanted(1)}
+  if(Math.abs(v)>5)for(const f of officers)if(f.st!=='down'&&(f.x-c.x)**2+(f.z-c.z)**2<5){downOfficer(f);addWanted(2)}
   if(c.hp<=0)wreck(c)}
  const pp=ppos();
  for(const c of cars.slice()){
   if(c.kind==='traffic'){c.ghost-=dt;if(c.ghost<=0&&blocked(c)){c.v=Math.max(0,c.v-30*dt);c.wait+=dt;if(c.wait>2.5){c.ghost=1.5;c.wait=0}}else{c.wait=0;road(c,dt,13,false)}}
+  else if(c.kind==='police'&&c.stay>0){c.stay-=dt;c.v=0;c.lights.forEach((l,k)=>l.visible=((clock*7|0)+k)%2===0)}   // stopped to let officers out
   else if(c.kind==='police'){const ox=c.x,oz=c.z,d=Math.hypot(pp.x-c.x,pp.z-c.z),sp=Math.min(36,20+wanted*3.5);c.cool-=dt;
+   if(!c.dropped&&d<24&&!P.inside&&officers.length<Math.min(6,wanted*2)){c.dropped=true;c.stay=3;c.v=0;for(const s of[1,-1]){const f=makeOfficer(c.x+Math.cos(c.h)*1.8*s,c.z-Math.sin(c.h)*1.8*s);if(s>0)say(f.m,pick(['Freeze!','Hands up!','Police! Drop it!']))}}
    if(!c.direct&&c.cool<=0&&d<28)c.direct=true;
    if(c.direct){c.h=turn(c.h,Math.atan2(pp.x-c.x,pp.z-c.z),Math.min(1,dt*4));c.v+=(sp-c.v)*Math.min(1,dt*2);const nx=c.x+Math.sin(c.h)*c.v*dt,nz=c.z+Math.cos(c.h)*c.v*dt;
     if(hit(nx,nz,1.6)||d>40){c.direct=false;c.cool=2;c.v*=.3;c.ni=clamp(Math.round(c.x/C),0,N);c.nj=clamp(Math.round(c.z/C),0,N)}else{c.x=nx;c.z=nz}}
@@ -520,6 +660,7 @@ function update(dt){
  // pedestrians
  for(const p of peds){let spd=0;
   if(p.st==='down'){p.timer-=dt;if(p.timer<=0){p.m.rotation.x=0;backToLoop(p)}continue}
+  if(p.st!=='flee'&&p.st!=='in'&&shotAt>clock-.2&&(p.x-shotX)**2+(p.z-shotZ)**2<500)scare(p,shotX,shotZ);   // gunshots nearby: run
   if(p.st==='in'){p.timer-=dt;if(p.timer>0)continue;const d=p.door;p.m.visible=true;p.x=d.x+d.nx*.35;p.z=d.z+d.nz*.35;p.t=d.t;goTo(p,d.px,d.pz,'walk')}   // come back out
   if(p.st!=='flee')for(const c of cars)if(Math.abs(c.v)>8&&(c.x-p.x)**2+(c.z-p.z)**2<110){p.st='flee';p.timer=rnd(1.5,2.5);p.fh=Math.atan2(p.x-c.x,p.z-c.z);if(Math.random()<.3)say(p.m,pick(['Aaah!','Watch out!','Hey, slow down!']));break}
   p.dcool=(p.dcool||0)-dt;
@@ -539,6 +680,7 @@ function update(dt){
     if(L<.1){s.k=(s.k+1)%s.pts.length;if(Math.random()<.5)s.wait=rnd(1,3)}else{spd=s.v;const st=Math.min(L,spd*dt);s.m.position.x+=dx/L*st;s.m.position.z+=dz/L*st;s.m.rotation.y=Math.atan2(dx,dz)}}
    animate(s.m,spd,dt)}
   clerk.rotation.y=Math.atan2(P.x-clerk.position.x,P.z-clerk.position.z)}
+ officersTick(dt,ppos());pickupsTick(dt);
  // jobs and cash
  if(job.stage===0){job.wait-=dt;if(job.wait<=0)newJob()}
  else if(job.stage===1&&Math.hypot(pp.x-job.pick.x,pp.z-job.pick.z)<6){job.stage=2;job.t=Math.round(Math.hypot(job.drop.x-job.pick.x,job.drop.z-job.pick.z)/13+14);
@@ -549,11 +691,12 @@ function update(dt){
  // heat
  const cops=cars.filter(c=>c.kind==='police');
  if(wanted>0){copT-=dt;if(cops.length<wanted&&copT<=0){copT=2.5;for(let t=0;t<40;t++){const i=Math.floor(rnd(0,N+1)),j=Math.floor(rnd(0,N+1)),d=Math.hypot(i*C-pp.x,j*C-pp.z);if(d>60&&d<140){makeAI('police',i,j);sfx.whoop();break}}}
-  const near=cops.reduce((m,c)=>Math.min(m,Math.hypot(c.x-pp.x,c.z-pp.z)),1e9);
+  const near=[...cops,...officers.filter(f=>f.st!=='down')].reduce((m,c)=>Math.min(m,Math.hypot(c.x-pp.x,c.z-pp.z)),1e9);
   if(!copSaid&&near<35&&!P.inside){copSaid=true;sfx.whoop();speak(pick(['Police! Stop right there!','Freeze! Police!']))}   // the cops arrive
-  evade=(near>90||P.inside&&near>25)&&cops.length?evade+dt*(P.inside?1.5:1):0;   // hiding inside a shop helps lose themif(evade>6+wanted*2){wanted--;evade=0;if(!wanted){clearCops();toast('You lost them.')}else if(cops.length){removeCar(cops.reduce((a,c)=>Math.hypot(c.x-pp.x,c.z-pp.z)>Math.hypot(a.x-pp.x,a.z-pp.z)?c:a))}}
-  const close=cops.some(c=>Math.hypot(c.x-pp.x,c.z-pp.z)<5);bustT=close&&!P.inside&&(P.mode==='foot'||Math.abs(P.car.v)<3)?bustT+dt:Math.max(0,bustT-dt);if(bustT>1.6)busted()}
- else{copSaid=false;if(cops.length)clearCops()}
+  evade=(near>90||P.inside&&near>25)&&cops.length?evade+dt*(P.inside?1.5:1):0;   // hiding inside a shop helps lose them
+  if(evade>6+wanted*2){wanted--;evade=0;if(!wanted){clearCops();toast('You lost them.')}else if(cops.length){removeCar(cops.reduce((a,c)=>Math.hypot(c.x-pp.x,c.z-pp.z)>Math.hypot(a.x-pp.x,a.z-pp.z)?c:a))}}
+  const close=(wanted<2||P.mode==='car')&&cops.some(c=>Math.hypot(c.x-pp.x,c.z-pp.z)<5)||P.mode==='foot'&&officers.some(f=>f.st!=='down'&&Math.hypot(f.x-P.x,f.z-P.z)<2);bustT=close&&!P.inside&&(P.mode==='foot'||Math.abs(P.car.v)<3)?bustT+dt:Math.max(0,bustT-dt);if(bustT>1.6)busted()}
+ else{copSaid=false;if(cops.length||officers.length)clearCops()}
  sea.position.y=.05+Math.sin(clock*.8)*.04;foam.material.opacity=.45+Math.sin(clock*1.6)*.25;
  if((toastT-=dt)<=0)toastEl.style.opacity=0;if((bannerT-=dt)<=0)bannerEl.style.opacity=0;
 }
@@ -583,7 +726,7 @@ const X=x=>(W+90-x)*ms,Y=z=>(W+55-z)*ms;
  g.fillStyle='#8fd18a';for(const[x,z]of parks)g.fillRect(X(x+B),Y(z+B),B*ms,B*ms);
  g.fillStyle='#b9a99a';for(const s of solids)g.fillRect(X(s.x1),Y(s.z1),(s.x1-s.x0)*ms,(s.z1-s.z0)*ms)}
 function dot(x,z,r,c){mx.fillStyle=c;mx.beginPath();mx.arc(X(x),Y(z),r,0,7);mx.fill()}
-function hud(){bubDraw();$('cash').textContent='$'+cash.toLocaleString();
+function hud(){bubDraw();gunHud();$('cash').textContent='$'+cash.toLocaleString();
  [...$('stars').children].forEach((b,i)=>b.classList.toggle('on',i<wanted));$('stars').classList.toggle('blink',evade>0&&wanted>0);
  const pp=ppos(),jb=$('job');jb.classList.toggle('drop',job.stage===2);
  jb.textContent=job.stage===1?`Pick up the package · ${Math.round(Math.hypot(job.pick.x-pp.x,job.pick.z-pp.z))} m`:job.stage===2?`Deliver to the drop · ${Math.round(Math.hypot(job.drop.x-pp.x,job.drop.z-pp.z))} m · 0:${String(Math.max(0,Math.ceil(job.t))).padStart(2,'0')}`:'Waiting for the next job…';
@@ -591,7 +734,8 @@ function hud(){bubDraw();$('cash').textContent='$'+cash.toLocaleString();
  const nd=P.mode==='foot'&&!P.inside&&nearDoor(),nc=P.mode==='foot'&&!P.inside&&nearCar();
  $('hint').textContent=P.inside?(Math.hypot(P.x-EXIT.x,P.z-EXIT.z)<2.6?'E  go back outside':Math.hypot(P.x-SHOPPT.x,P.z-SHOPPT.z)<2.2?'E  buy something':`Inside ${P.inside.name} · walk to the green EXIT sign`):nd?`E  go into ${nd.name}`:nc?(nc.kind==='traffic'?'E  carjack this car (raises heat)':'E  get in'):P.mode==='car'&&Math.abs(P.car.v)<2?'E  get out':'';
  mx.drawImage(base,0,0);if(job.stage===1)dot(job.pick.x,job.pick.z,9,'#ffd23f');if(job.stage===2)dot(job.drop.x,job.drop.z,9,'#2fe6d3');
- for(const b of bucks)dot(b.x,b.z,3.5,'#2f9e44');
+ for(const b of bucks)dot(b.x,b.z,3.5,'#2f9e44');for(const g of gunPicks)if(g.m.visible)dot(g.x,g.z,4,'#2a2522');for(const k of kits)if(k.m.visible)dot(k.x,k.z,4,'#ff4f5e');
+ for(const f of officers)if(f.st!=='down')dot(f.x,f.z,3.5,'#2266ff');
  for(const c of cars)if(c.kind==='police')dot(c.x,c.z,6,(clock*6|0)%2?'#ff2244':'#2266ff');
  mx.save();mx.translate(X(pp.x),Y(pp.z));mx.rotate(-pp.h);mx.fillStyle='#ff6b5b';mx.strokeStyle='#fff';mx.lineWidth=3;mx.beginPath();mx.moveTo(0,-13);mx.lineTo(9,10);mx.lineTo(0,5);mx.lineTo(-9,10);mx.closePath();mx.stroke();mx.fill();mx.restore()}
 
@@ -603,11 +747,14 @@ addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','Ar
  if(state==='shop'){const n=+e.key;if(n>=1&&n<=ITEMS.length)buy(n-1);if(e.code==='KeyE'||e.code==='Escape')closeShop();return}
  if(e.code==='KeyE')act();
  if(state==='play'){
-  if(e.code==='KeyR')radioNext();
+  if(e.code==='KeyQ')radioNext();
+  if(e.code==='KeyR')reload();
+  if(e.code==='KeyC')switchGun();
+  if(e.code==='KeyF'&&P.mode==='foot'&&(!P.gun||P.inside))toast(P.inside?'No shooting in here':'No gun yet: walk over a spinning gun to pick one up');
   if(e.code==='KeyN'){A.mus=!A.mus;tuneLabel();toast(A.mus?'Music on':'Music off')}
   if(e.code==='KeyH')sfx.horn();
   if(e.code==='KeyT')talk();
-  if(e.code==='KeyG'&&P.mode==='foot'){makePlayer(P.who==='female'?'male':'female');toast('Playing as '+HEROES[P.who].name)}
+  if(e.code==='KeyG'&&P.mode==='foot'){const ids=Object.keys(HEROES);makePlayer(ids[(ids.indexOf(P.who)+1)%ids.length]);toast('Playing as '+HEROES[P.who].name)}
   if(e.code==='KeyM'){A.on=!A.on;if(!A.on&&window.speechSynthesis)speechSynthesis.cancel();toast(A.on?'Sound on':'Sound muted')}}
  if(e.code==='KeyP'||e.code==='Escape')setPause(state==='play');keys[e.code]=true});
 addEventListener('keyup',e=>{keys[e.code]=false});
@@ -616,13 +763,14 @@ addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(state==='play'
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){for(const k in keys)keys[k]=false;if(state==='play')setPause(true);if(A.ctx)A.ctx.suspend();if(window.speechSynthesis)speechSynthesis.cancel()}
  else if(A.ctx&&state==='shop')A.ctx.resume()});
-for(const b of document.querySelectorAll('.who button'))b.onclick=()=>{for(const o of document.querySelectorAll('.who button'))o.setAttribute('aria-pressed',o===b);makePlayer(b.dataset.g)};
+for(const b of document.querySelectorAll('.who button'))b.onclick=()=>{for(const o of document.querySelectorAll('.who button'))o.setAttribute('aria-pressed',o===b);makePlayer(b.dataset.h)};
+renderer.domElement.addEventListener('mousedown',e=>{if(e.button===0)keys.Mouse=true});addEventListener('mouseup',e=>{if(e.button===0)keys.Mouse=false});
 $('shopClose').onclick=closeShop;
-$('start').onclick=()=>{audioInit();$('title').hidden=true;state='play';tuneLabel();say(P.m,`Hi, I'm ${HEROES[P.who].name.split(' ')[0]}!`,true);toast('Find a car and press E')};
+$('start').onclick=()=>{audioInit();$('title').hidden=true;state='play';if(P.who==='sam'){giveGun('pistol',true);P.armor=50}tuneLabel();say(P.m,`Hi, I'm ${HEROES[P.who].name.split(' ')[0]}!`,true);toast('Find a car and press E')};
 $('resume').onclick=()=>setPause(false);
 if(matchMedia('(pointer:coarse)').matches){$('touch').hidden=false;
  for(const b of $('touch').querySelectorAll('button')){const k=b.dataset.k;
-  b.addEventListener('pointerdown',e=>{e.preventDefault();if(k==='KeyE')act();else if(k==='KeyR')radioNext();else keys[k]=true});
+  b.addEventListener('pointerdown',e=>{e.preventDefault();if(k==='KeyE')act();else if(k==='KeyQ')radioNext();else if(k==='KeyR')reload();else keys[k]=true});
   for(const ev of['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,()=>{keys[k]=false})}}
 camera.position.set(START.x-30,40,START.z-40);
 requestAnimationFrame(frame);
