@@ -57,12 +57,19 @@ Press **Esc** or the red X to close the game window.
 | `lesson4_alive.py` | Traffic that drives itself, people with faces (men and women) who walk, run from danger and fall over, sound effects, an engine that revs, a 3-station car radio | your own modules, game AI, state machines, angles with `atan2`, inheritance, sound |
 | `lesson5_shops.py` | Choose Maya or Leo, realistic buildings with shop doors, walk into shops and buy things, people who step aside and talk, police with a siren who shout and say "Busted!" | textures drawn with PIL, `combine()`, Buttons and menus, more AI states, teleporting |
 | `lesson6_guns.py` | Pick up pistols, SMGs and shotguns, shoot, reload and switch guns; health, body armour and WASTED; police officers jump out of cars to arrest you or shoot back; play Officer Sam Cruz in uniform | a dictionary of guns, shooting as a ray, auto-aim with `atan2`, timers, a new `Officer(Person)` AI class |
+| `lesson7_graphics.py` | The same game made to look real: sunlight with soft shadows, a cloudy sky, haze, textured roads, paving, brick and glass buildings, shop windows full of goods, striped awnings, curved palm trees and leafy trees, zebra crossings, traffic lights, benches, a beach and the sea, rounded shiny cars, smooth people | a **shader** (a tiny program on the graphics card), building shapes from numbers, gluing many shapes into one mesh, measuring and fixing slow code |
 
 Lesson 4 uses two helper modules:
 
 - `people.py` builds people out of shapes: face, eyes, eyebrows, nose, mouth, hair, and clothes for each gender, plus a walking animation.
 - `sound_maker.py` makes **every sound and all the radio music with maths** (sine waves), so nothing is downloaded
   and nothing is copyrighted. It writes the `.wav` files into `sounds/` the first time you run lesson 4.
+
+Lesson 7 adds three more, still with nothing downloaded:
+
+- `shapes.py` builds 3D shapes (boxes, balls, tubes, outlines spun round or pushed out) and glues many into one mesh.
+- `city_shader.py` is the lighting: sun, shadows, sky light, haze and shiny paint, worked out for every pixel.
+- `city_graphics.py` draws every texture with PIL and builds the sky, palm trees, street trees, street furniture and cars.
 
 **Lesson 4 controls:** W/S/A/D move · Shift run · E get in or out (or carjack a moving car) · Space handbrake ·
 R radio station · H horn · G switch between male and female (on foot) · M mute
@@ -80,11 +87,11 @@ R radio station · H horn · G switch between male and female (on foot) · M mut
 Lesson 4 already uses **game AI**: rules and states that make traffic and people act on their own.
 The next lessons go further:
 
-- **Lesson 7:** smarter police using **pathfinding** (the A* algorithm)
-- **Lesson 8:** **machine learning**: a small neural network learns to drive a car around the city by itself
+- **Lesson 8:** smarter police using **pathfinding** (the A* algorithm)
+- **Lesson 9:** **machine learning**: a small neural network learns to drive a car around the city by itself
   (neuroevolution, which trains by trial and error, generation after generation)
-- **Lesson 9:** saving your game to a file (`json`)
-- **Lesson 10:** turning the game into a `.exe` to share with friends
+- **Lesson 10:** saving your game to a file (`json`)
+- **Lesson 11:** turning the game into a `.exe` to share with friends
 
 ---
 

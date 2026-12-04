@@ -1,8 +1,10 @@
 """
 people.py - builds people with real proportions, faces, hair and clothes.
 
-A Person is about 1.75 m tall and made of simple shapes glued together
-with parent=... Legs and arms hang from "joints" (invisible pivots):
+A Person is about 1.75 m tall. Smooth shapes (a chest spun from an outline,
+round limbs, a face with eyes, lips and eyebrows, hair) are glued together
+with shapes.py, so each body part is ONE mesh: a whole person is just 9
+meshes, which is fast to draw. Legs and arms hang from "joints" (invisible pivots):
     hip -> knee      (the thigh hangs from the hip, the shin from the knee)
     shoulder -> elbow
 so when someone walks or runs, the knees bend and the elbows bend too.
@@ -17,19 +19,26 @@ change the object (self.walk_animation, self.say).
 import math
 import random
 
-from ursina import Entity, Text, Vec3, clamp, color, destroy, time
+from ursina import Entity, Text, clamp, color, destroy, time
 from ursina.models.procedural.cone import Cone
-from ursina.models.procedural.cylinder import Cylinder
+
+from shapes import Shape, box, cylinder, lathe, sphere
 
 SKIN_TONES = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac', '#a0673e']
 HAIR_COLOURS = ['#1b1b1b', '#3b2416', '#6b4423', '#c9a15a', '#b5523b']
 SHIRT_COLOURS = ['#ff6b5b', '#1fb5a8', '#ffd23f', '#3a86ff', '#9b5de5', '#f15bb5', '#ffffff', '#2b2d42']
 TROUSER_COLOURS = ['#33415c', '#2b2d42', '#5c4033', '#22333b']
+SHOE_COLOURS = ['#f4f4f0', '#1b1b1b', '#8a5a3a', '#d7263d', '#3a86ff', '#555a60']
+EYE_COLOURS = ['#4a2e1a', '#2b1a10', '#3a6ea5', '#4f7a3a', '#6b4a2a']
 
-
-def limb(parent, length, width, colour):
-    """A round limb that hangs DOWN from its parent joint (from y=0 to y=-length)."""
-    return Entity(parent=parent, model=Cylinder(8, start=-1), scale=(width, length, width), color=colour)
+# The chest is a side outline (radius, height) spun round, like a pot on a potter's wheel,
+# then squashed front-to-back. Wider shoulders for men, a waist for women.
+TORSO = {
+    'female': lathe([(0.16, 0.94), (0.17, 1.0), (0.155, 1.06), (0.13, 1.13), (0.14, 1.22), (0.17, 1.31),
+                     (0.18, 1.39), (0.17, 1.45), (0.1, 1.5), (0.05, 1.52)], seg=18, z_scale=0.62),
+    'male': lathe([(0.155, 0.94), (0.16, 1.0), (0.155, 1.08), (0.155, 1.16), (0.17, 1.25), (0.205, 1.35),
+                   (0.22, 1.42), (0.19, 1.47), (0.1, 1.51), (0.05, 1.53)], seg=18, z_scale=0.62),
+}
 
 
 def gun_model(kind, **kwargs):
@@ -62,83 +71,127 @@ class Person(Entity):
 
     def build(self):
         L = self.look
-        hex_ = color.hex
-        skin = hex_(L.get('skin') or random.choice(SKIN_TONES))
-        hair = hex_(L.get('hair') or random.choice(HAIR_COLOURS))
-        shirt = hex_(L.get('shirt') or random.choice(SHIRT_COLOURS))
-        trousers = hex_(L.get('trousers') or random.choice(TROUSER_COLOURS))
-        dark = hex_('#222222')
+        skin = L.get('skin') or random.choice(SKIN_TONES)
+        hair = L.get('hair') or random.choice(HAIR_COLOURS)
+        shirt = L.get('shirt') or random.choice(SHIRT_COLOURS)
+        trousers = L.get('trousers') or random.choice(TROUSER_COLOURS)
+        uniform = L.get('uniform', False)
         female = self.gender == 'female'
-        skirt = L.get('skirt', female and random.random() < 0.5)
+        skirt = L.get('skirt', female and random.random() < 0.45)
+        long_sleeves = uniform or random.random() < 0.4
+        shoe = '#111111' if uniform else random.choice(SHOE_COLOURS)
+        iris = random.choice(EYE_COLOURS)
+        dark = '#1b1b1b'
+        if uniform:
+            style = 'buzz'
+        elif female:
+            style = {True: 'long', False: random.choice(['pony', 'bun'])}.get(L.get('long_hair'), random.choice(['long', 'long', 'pony', 'bun', 'curly']))
+        else:
+            style = random.choice(['short', 'short', 'buzz', 'curly', 'bald'])
 
         self.body = Entity(parent=self)            # everything hangs off this, so the body can lean
         b = self.body
+        ball, small = sphere(1, seg=12, rings=8), sphere(1, seg=8, rings=6)
 
-        # Legs: hip joint -> thigh, knee joint -> shin + shoe
+        # Everything that doesn't swing is glued into ONE shape: hips, chest, head, face, hair
+        B = Shape()
+        B.add(ball, trousers, pos=(0, 0.96, 0), scale=(0.175 if female else 0.165, 0.11, 0.115))               # hips
+        B.add(TORSO['female' if female else 'male'], shirt)                                                   # chest
+        if female:
+            for side in (-1, 1):
+                B.add(small, shirt, pos=(0.062 * side, 1.31, 0.062), scale=(0.062, 0.056, 0.05))
+        if skirt:
+            B.add(cylinder(0.165, 0.28, 0.42, seg=14, caps=False, hang=True), trousers, pos=(0, 1.03, 0), scale=(1, 1, 0.78))
+        else:
+            B.add(cylinder(0.158, 0.158, 0.045, seg=14, hang=True), dark if uniform else random.choice(['#3a2a1e', '#1b1b1b', '#5a4030']),
+                  pos=(0, 1.0, 0), scale=(1, 1, 0.66))                                                          # belt
+        B.add(cylinder(0.072, 0.072, 0.04, seg=12, hang=True), shirt, pos=(0, 1.52, 0), scale=(1, 1, 0.9))     # collar
+        B.add(cylinder(0.047, 0.055, 0.12, seg=10, hang=True), skin, pos=(0, 1.6, 0))                         # neck
+        B.add(sphere(1, seg=16, rings=10), skin, pos=(0, 1.685, 0), scale=(0.1, 0.122, 0.112))                # head
+        B.add(ball, skin, pos=(0, 1.627, 0.014), scale=(0.08, 0.062, 0.088))                                  # jaw
+        for side in (-1, 1):
+            B.add(small, skin, pos=(0.1 * side, 1.68, -0.005), scale=(0.02, 0.034, 0.024))                    # ears
+            B.add(small, '#f8f6f2', pos=(0.038 * side, 1.695, 0.096), scale=(0.022, 0.014, 0.012))            # eyes
+            B.add(small, iris, pos=(0.038 * side, 1.695, 0.105), scale=(0.01, 0.01, 0.006))
+            B.add(box(0.044, 0.009, 0.012), hair, pos=(0.04 * side, 1.722, 0.104))                            # eyebrows
+        B.add(small, skin, pos=(0, 1.665, 0.108), scale=(0.016, 0.03, 0.024))                                 # nose
+        B.add(small, '#b0434a' if female else '#9a5a4e', pos=(0, 1.632, 0.1), scale=(0.025, 0.008, 0.012))    # lips
+        if style == 'buzz':
+            B.add(ball, hair, pos=(0, 1.712, -0.016), scale=(0.104, 0.098, 0.112))
+        elif style != 'bald':
+            B.add(ball, hair, pos=(0, 1.715, -0.02), scale=(0.11, 0.1, 0.113))
+        if style == 'short':
+            B.add(ball, hair, pos=(0, 1.665, -0.045), scale=(0.1, 0.08, 0.085))
+        if style == 'long':
+            B.add(ball, hair, pos=(0, 1.56, -0.07), scale=(0.112, 0.2, 0.06))
+            for side in (-1, 1):
+                B.add(ball, hair, pos=(0.095 * side, 1.6, -0.01), scale=(0.032, 0.13, 0.06))
+        if style == 'pony':
+            B.add(ball, hair, pos=(0, 1.6, -0.135), scale=(0.045, 0.12, 0.045))
+        if style == 'bun':
+            B.add(ball, hair, pos=(0, 1.755, -0.095), scale=0.055)
+        if style == 'curly':
+            for k in range(9):
+                a = k * 0.7
+                B.add(small, hair, pos=(math.cos(a) * 0.08, 1.73 + math.sin(k) * 0.03, math.sin(a) * 0.08 - 0.02), scale=0.05)
+        if not female and L.get('beard', random.random() < 0.25):
+            B.add(ball, hair, pos=(0, 1.605, 0.03), scale=(0.086, 0.05, 0.075))
+        if uniform:     # peaked cap with a gold badge, a badge on the chest, a radio, a holster
+            navy, gold = '#15203a', '#ffc83d'
+            B.add(ball, navy, pos=(0, 1.75, -0.01), scale=(0.118, 0.072, 0.124))
+            B.add(box(0.18, 0.018, 0.11), dark, pos=(0, 1.745, 0.115))
+            B.add(box(0.04, 0.035, 0.01), gold, pos=(0, 1.79, 0.118))
+            B.add(box(0.045, 0.055, 0.012), gold, pos=(0.08, 1.37, 0.135))
+            B.add(box(0.05, 0.08, 0.04), dark, pos=(-0.13, 1.4, 0.12))
+            B.add(box(0.06, 0.14, 0.08), dark, pos=(0.17, 0.98, 0.02))
+        shoulder_x = 0.2 if female else 0.235
+        for side in (-1, 1):
+            B.add(ball, shirt, pos=(shoulder_x * side, 1.42, 0), scale=0.062)                  # shoulders
+        Entity(parent=b, model=B.mesh())
+
+        # Legs: hip joint -> thigh, knee joint -> shin + shoe. Each part is one shape.
         self.legs, self.knees = [], []
         leg_colour = skin if skirt else trousers
+        sole = '#dedad2' if shoe == '#f4f4f0' else '#f0ede6'
         for side in (-1, 1):
-            hip = Entity(parent=b, position=(0.1 * side, 0.92, 0))
-            limb(hip, 0.46, 0.16, leg_colour)
+            hip = Entity(parent=b, position=(0.095 * side, 0.92, 0))
+            T = Shape()
+            T.add(ball, leg_colour, scale=0.085)
+            T.add(cylinder(0.086, 0.064, 0.46, seg=12, caps=False, hang=True), leg_colour)
+            T.add(ball, leg_colour, pos=(0, -0.46, 0), scale=0.064)
+            Entity(parent=hip, model=T.mesh())
             knee = Entity(parent=hip, y=-0.46)
-            limb(knee, 0.4, 0.11, leg_colour)
-            Entity(parent=knee, model='cube', position=(0, -0.42, 0.05), scale=(0.11, 0.08, 0.26), color=dark)   # shoe
+            S = Shape()
+            S.add(cylinder(0.062, 0.044, 0.4, seg=12, caps=False, hang=True), leg_colour)
+            S.add(small, skin, pos=(0, -0.4, 0), scale=0.044)
+            S.add(ball, shoe, pos=(0, -0.425, 0.045), scale=(0.056, 0.048, 0.13))
+            S.add(box(0.105, 0.026, 0.26), sole, pos=(0, -0.462, 0.045))
+            Entity(parent=knee, model=S.mesh())
             self.legs.append(hip)
             self.knees.append(knee)
 
-        Entity(parent=b, model=Cylinder(10), y=0.82, scale=(0.32, 0.2, 0.22), color=trousers)                   # hips
-        if skirt:
-            Entity(parent=b, model=Cone(12), y=0.66, scale=(0.5, 0.7, 0.4), color=trousers)
-        # Chest: wider shoulders for men
-        Entity(parent=b, model=Cylinder(10), y=1.0, scale=(0.38 if female else 0.46, 0.5, 0.28), color=shirt)
-
         # Arms: shoulder joint -> upper arm, elbow joint -> forearm + hand
         self.arms, self.elbows = [], []
-        shoulder_x = 0.22 if female else 0.27
         for side in (-1, 1):
-            Entity(parent=b, model='sphere', position=(shoulder_x * side, 1.43, 0), scale=0.16, color=shirt)
-            shoulder = Entity(parent=b, position=(shoulder_x * side, 1.43, 0))
-            limb(shoulder, 0.29, 0.11, shirt)
+            shoulder = Entity(parent=b, position=(shoulder_x * side, 1.42, 0))
+            U = Shape()
+            if long_sleeves:
+                U.add(cylinder(0.056, 0.046, 0.29, seg=10, caps=False, hang=True), shirt)
+            else:
+                U.add(cylinder(0.06, 0.054, 0.15, seg=10, hang=True), shirt)
+                U.add(cylinder(0.048, 0.042, 0.29, seg=10, caps=False, hang=True), skin)
+            U.add(small, shirt if long_sleeves else skin, pos=(0, -0.29, 0), scale=0.044)
+            Entity(parent=shoulder, model=U.mesh())
             elbow = Entity(parent=shoulder, y=-0.29)
-            limb(elbow, 0.25, 0.085, skin)
-            hand = Entity(parent=elbow, model='sphere', y=-0.28, scale=(0.09, 0.11, 0.08), color=skin)
+            F = Shape()
+            F.add(cylinder(0.043, 0.033, 0.25, seg=10, caps=False, hang=True), shirt if long_sleeves else skin)
+            F.add(small, skin, pos=(0, -0.29, 0.005), scale=(0.026, 0.052, 0.04))                               # hand
+            F.add(small, skin, pos=(-0.022 * side, -0.27, 0.03), scale=(0.013, 0.028, 0.013))                   # thumb
+            Entity(parent=elbow, model=F.mesh())
             self.arms.append(shoulder)
             self.elbows.append(elbow)
-        self.right_hand = hand
-
-        # Neck, head and FACE. The face points forward (+z), the way the person walks.
-        Entity(parent=b, model=Cylinder(8), y=1.48, scale=(0.1, 0.12, 0.1), color=skin)
-        Entity(parent=b, model='sphere', y=1.68, scale=(0.21, 0.25, 0.23), color=skin)
-        for side in (-1, 1):
-            Entity(parent=b, model='sphere', position=(0.104 * side, 1.68, 0), scale=(0.04, 0.07, 0.05), color=skin)          # ear
-            Entity(parent=b, model='sphere', position=(0.04 * side, 1.695, 0.098), scale=(0.044, 0.028, 0.024), color=color.white)
-            Entity(parent=b, model='sphere', position=(0.04 * side, 1.695, 0.108), scale=0.018, color=dark)                   # pupil
-            Entity(parent=b, model='cube', position=(0.042 * side, 1.722, 0.104), scale=(0.045, 0.009, 0.012), color=hair)  # eyebrow
-        Entity(parent=b, model='sphere', position=(0, 1.668, 0.112), scale=(0.032, 0.056, 0.04), color=skin)                 # nose
-        Entity(parent=b, model='cube', position=(0, 1.632, 0.103), scale=(0.042, 0.009, 0.012),
-               color=hex_('#c0392b' if female else '#8e3b2f'))                                                             # mouth
-
-        # Hair: a cap of hair on top, then long hair / a ponytail for women, maybe a beard for men
-        Entity(parent=b, model='sphere', position=(0, 1.715, -0.018), scale=(0.224, 0.2, 0.23), color=hair)
-        if female:
-            if L.get('long_hair', random.random() < 0.5):
-                Entity(parent=b, model='cube', position=(0, 1.56, -0.085), scale=(0.21, 0.34, 0.06), color=hair)
-                for side in (-1, 1):
-                    Entity(parent=b, model='cube', position=(0.1 * side, 1.61, -0.03), scale=(0.03, 0.24, 0.09), color=hair)
-            else:
-                Entity(parent=b, model='sphere', position=(0, 1.6, -0.14), scale=(0.1, 0.26, 0.1), color=hair)       # ponytail
-        elif L.get('beard', random.random() < 0.25):
-            Entity(parent=b, model='cube', position=(0, 1.6, 0.09), scale=(0.13, 0.05, 0.03), color=hair)
-
-        # A police uniform: peaked cap with a gold badge, a badge on the chest, a belt with a radio
-        if L.get('uniform'):
-            navy, gold = hex_('#15203a'), hex_('#ffc83d')
-            Entity(parent=b, model='sphere', position=(0, 1.75, -0.01), scale=(0.236, 0.144, 0.248), color=navy)
-            Entity(parent=b, model='cube', position=(0, 1.745, 0.115), scale=(0.18, 0.018, 0.11), color=dark)
-            Entity(parent=b, model='cube', position=(0, 1.79, 0.118), scale=(0.04, 0.035, 0.01), color=gold)
-            Entity(parent=b, model='cube', position=(0.08, 1.36, 0.135), scale=(0.045, 0.055, 0.012), color=gold)
-            Entity(parent=b, model=Cylinder(10), y=0.99, scale=(0.35, 0.06, 0.25), color=dark)
-            Entity(parent=b, model='cube', position=(-0.13, 1.37, 0.12), scale=(0.05, 0.08, 0.04), color=dark)
+        # an invisible marker where the right hand is: things you hold (an ice cream) hang off it
+        self.right_hand = Entity(parent=self.elbows[1], y=-0.28, scale=(0.09, 0.11, 0.08))
 
         self.aiming = False           # True = the right arm points forward (holding a gun up)
         self.gun_model = None
@@ -213,4 +266,5 @@ class Person(Entity):
         self.speech = Text(words, parent=self, y=2.1, origin=(0, 0), scale=7, billboard=True,
                            color=color.black, background=True)
         self.speech.background.color = color.hex('#ffd23f') if me else color.white
+        self.speech.background.unlit = True
         destroy(self.speech, delay=seconds)
