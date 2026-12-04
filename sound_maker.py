@@ -117,9 +117,25 @@ def make_police_and_shop():
     save('till', till)
 
 
+def make_guns():
+    """Lesson 6 sounds: three gunshots, reloading, an empty click, getting hurt, picking things up."""
+    for name, bang, thump, length in [('shot_pistol', 0.5, 150, 0.16), ('shot_smg', 0.35, 220, 0.09), ('shot_shotgun', 0.75, 90, 0.4)]:
+        shot = noise(length, bang, decay=14 / length)                  # the crack
+        mix_into(shot, tone(thump, length, 'square', 0.3, slide_to=thump / 3, decay=12), 0)   # the boom
+        save(name, shot)
+    reload = tone(900, 0.04, 'square', 0.2, decay=20) + [0] * int(0.3 * RATE) + tone(600, 0.05, 'square', 0.25, decay=20)
+    mix_into(reload, noise(0.06, 0.3, decay=60, bright=True), 0.03)     # magazine out ...
+    mix_into(reload, noise(0.07, 0.4, decay=50, bright=True), 0.37)     # ... and back in
+    save('reload', reload)
+    save('click', tone(1800, 0.03, 'square', 0.2, decay=60))
+    save('hurt', tone(220, 0.15, 'saw', 0.4, slide_to=120, decay=10))
+    save('pickup', tone(523, 0.06, 'square', 0.2, decay=4) + tone(784, 0.06, 'square', 0.2, decay=4) + tone(1047, 0.15, 'square', 0.2))
+
+
 # Real spoken words can't be made with sine waves, so we ask Windows' built-in
 # speech engine to say them into .wav files. On other computers this is skipped.
-VOICES = {'voice_busted': 'Busted!', 'voice_stop': 'Police! Stop right there!'}
+VOICES = {'voice_busted': 'Busted!', 'voice_stop': 'Police! Stop right there!', 'voice_wasted': 'Wasted.',
+          'voice_freeze': 'Freeze! Drop the weapon!'}
 
 
 def make_voices():
@@ -196,7 +212,9 @@ def make_all(force=False):
         make_effects()
     if force or not os.path.exists(os.path.join(FOLDER, 'whoop.wav')):
         make_police_and_shop()
-    if force or not os.path.exists(os.path.join(FOLDER, 'voice_busted.wav')):
+    if force or not os.path.exists(os.path.join(FOLDER, 'shot_pistol.wav')):
+        make_guns()
+    if force or not os.path.exists(os.path.join(FOLDER, 'voice_freeze.wav')):
         make_voices()
     for name, recipe in STATIONS.items():
         if force or not os.path.exists(os.path.join(FOLDER, name + '.wav')):

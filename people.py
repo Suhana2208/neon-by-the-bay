@@ -32,6 +32,21 @@ def limb(parent, length, width, colour):
     return Entity(parent=parent, model=Cylinder(8, start=-1), scale=(width, length, width), color=colour)
 
 
+def gun_model(kind, **kwargs):
+    """A small gun ('pistol', 'smg' or 'shotgun') made of boxes. The barrel points along -y."""
+    black, wood = color.hex('#1b1b1f'), color.hex('#6b4423')
+    length = {'pistol': 0.17, 'smg': 0.3, 'shotgun': 0.55}[kind]
+    g = Entity(**kwargs)
+    Entity(parent=g, model='cube', y=0.05 - length / 2, scale=(0.045, length, 0.06), color=black)          # barrel + body
+    Entity(parent=g, model='cube', position=(0, 0.02, -0.06), scale=(0.035, 0.045, 0.1),
+           color=wood if kind == 'shotgun' else black)                                                      # grip
+    if kind == 'smg':
+        Entity(parent=g, model='cube', position=(0, -0.09, -0.08), scale=(0.03, 0.045, 0.13), color=black)  # magazine
+    if kind == 'shotgun':
+        Entity(parent=g, model='cube', position=(0, 0.15, 0), scale=(0.05, 0.22, 0.07), color=wood)         # stock
+    return g
+
+
 class Person(Entity):
     def __init__(self, gender=None, position=(0, 0, 0), look=None, **kwargs):
         super().__init__(position=position, **kwargs)
@@ -115,6 +130,18 @@ class Person(Entity):
         elif L.get('beard', random.random() < 0.25):
             Entity(parent=b, model='cube', position=(0, 1.6, 0.09), scale=(0.13, 0.05, 0.03), color=hair)
 
+        # A police uniform: peaked cap with a gold badge, a badge on the chest, a belt with a radio
+        if L.get('uniform'):
+            navy, gold = hex_('#15203a'), hex_('#ffc83d')
+            Entity(parent=b, model='sphere', position=(0, 1.75, -0.01), scale=(0.236, 0.144, 0.248), color=navy)
+            Entity(parent=b, model='cube', position=(0, 1.745, 0.115), scale=(0.18, 0.018, 0.11), color=dark)
+            Entity(parent=b, model='cube', position=(0, 1.79, 0.118), scale=(0.04, 0.035, 0.01), color=gold)
+            Entity(parent=b, model='cube', position=(0.08, 1.36, 0.135), scale=(0.045, 0.055, 0.012), color=gold)
+            Entity(parent=b, model=Cylinder(10), y=0.99, scale=(0.35, 0.06, 0.25), color=dark)
+            Entity(parent=b, model='cube', position=(-0.13, 1.37, 0.12), scale=(0.05, 0.08, 0.04), color=dark)
+
+        self.aiming = False           # True = the right arm points forward (holding a gun up)
+        self.gun_model = None
         self.wear()
 
     def wear(self):
@@ -136,6 +163,16 @@ class Person(Entity):
             hand = self.right_hand
             self.gear_parts.append(Entity(parent=hand, model=Cone(8), position=(0, 0.6, 0.6), rotation_x=180, scale=(0.8, 1.3, 0.8), color=color.hex('#d9a45b')))
             self.gear_parts.append(Entity(parent=hand, model='sphere', position=(0, 0.75, 0.6), scale=0.9, color=color.hex('#ffb3c7')))
+
+    def hold(self, gun=None):
+        """Put a gun in the right hand ('pistol', 'smg' or 'shotgun'), or None for empty hands.
+        The gun hangs off the elbow joint, so it moves with the forearm. Its barrel points
+        down the forearm (-y): when the arm is raised, the barrel points forward."""
+        if self.gun_model:
+            destroy(self.gun_model)
+            self.gun_model = None
+        if gun:
+            self.gun_model = gun_model(gun, parent=self.elbows[1], y=-0.27, z=0.02)
 
     def rebuild(self, gender, look=None):
         """Throw away the old body and build a new one (used to switch character)."""
@@ -160,6 +197,9 @@ class Person(Entity):
         self.knees[1].rotation_x = (max(0, c) * 1.3 + 0.08) * size * (1 + run) * deg
         for e in self.elbows:
             e.rotation_x = -(0.2 + run * 1.1) * deg
+        if self.aiming:                                     # right arm straight out in front
+            self.arms[1].rotation_x = -83
+            self.elbows[1].rotation_x = 0
         self.body.rotation_x = run * 0.2 * deg
         self.body.y = abs(math.sin(self.walk_time)) * (0.03 + run * 0.05) if size else 0
 
