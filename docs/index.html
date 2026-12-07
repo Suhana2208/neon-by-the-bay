@@ -103,7 +103,7 @@ button.link[hidden]{display:none}button.link{display:block;margin:8px auto 0;bac
    <div><kbd>F</kbd> / click shoot (hold)</div><div><kbd>R</kbd> reload · <kbd>C</kbd> switch gun</div>
    <div><kbd>H</kbd> horn</div><div><kbd>G</kbd> switch character</div>
    <div><kbd>T</kbd> say "excuse me"</div><div><kbd>N</kbd> music on / off</div>
-   <div><kbd>M</kbd> mute · <kbd>P</kbd> pause</div><div>Mouse: click the game, then look around · <kbd>V</kbd> graphics</div><div><kbd>1</kbd>–<kbd>6</kbd> quick chat to other players</div>
+   <div><kbd>M</kbd> mute · <kbd>P</kbd> pause</div><div>Mouse: click the game, then look around · <kbd>V</kbd> graphics</div><div><kbd>1</kbd>–<kbd>6</kbd> quick chat to other players · <kbd>B</kbd> bots on/off</div>
   </div>
   <input id="nick" maxlength="14" placeholder="Your name (other players see it)" autocomplete="off" aria-label="Your name">
   <button class="go" id="start">Start</button><button class="link" id="newgame" hidden>Start over (delete saved game)</button>
@@ -1468,7 +1468,7 @@ const myName=()=>{const n=($('nick')&&$('nick').value||'').trim().slice(0,14);re
 function num(v,a,b,d=0){v=+v;return Number.isFinite(v)?clamp(v,a,b):d}
 function chat(text){if(state!=='play')return;text=text||CHAT[chatK++%CHAT.length];say(P.mode==='car'?P.car.m:P.m,text,true);lastSay={s:text,at:Date.now()};if(net)net.presence({say:lastSay}).catch(()=>{})}
 function seePeer(p){const q=p.presence||{},who=HEROES[q.who]?q.who:'maya';let o=others.get(p.peer);
- if(!o||o.who!==who){if(o)dropPeer(p.peer);const h=HEROES[who];o={who,m:pedMesh(h.shirt,h.gender,{...h.look,size:1}),veh:null,vt:'',x:0,z:0,h:0,tx:0,tz:0,th:0,seen:false,tag:document.createElement('div'),said:0};
+ if(!o||o.who!==who){if(o)dropPeer(p.peer);const h=HEROES[who];o={who,m:pedMesh(h.shirt,h.gender,{...h.look,size:1}),veh:null,vt:'',x:0,z:0,h:0,tx:0,tz:0,th:0,seen:false,tag:document.createElement('div'),said:0,bot:!!p.bot};
   o.tag.className='tag';document.body.appendChild(o.tag);others.set(p.peer,o)}
  o.tx=num(q.x,-1500,1500);o.tz=num(q.z,-1500,1500);o.th=num(q.h,-50,50);o.y=num(q.y,0,80);o.mode=['foot','car','in'].includes(q.m)?q.m:'foot';
  o.name=String(q.n||'Player').slice(0,14);o.lv=num(q.lv,1,9,1)|0;o.rk=String(RANKS[num(q.rk,0,RANKS.length-1)|0][1]);o.w=num(q.w,0,5)|0;
@@ -1478,22 +1478,70 @@ function seePeer(p){const q=p.presence||{},who=HEROES[q.who]?q.who:'maya';let o=
  o.tag.textContent=`${o.name} · ${o.rk}${o.w?' '+'★'.repeat(o.w):''}`;
  if(q.say&&typeof q.say.s==='string'&&q.say.at!==o.said){o.said=q.say.at;say(o.veh||o.m,q.say.s.slice(0,40))}}
 function dropPeer(id){const o=others.get(id);if(!o)return;scene.remove(o.m);if(o.veh)scene.remove(o.veh);o.tag.remove();others.delete(id)}
-function netTick(dt){if(!net)return;
+function netTick(dt){botsTick(dt);
  for(const o of others.values()){const k=Math.min(1,dt*10),ox=o.x,oz=o.z;o.x+=(o.tx-o.x)*k;o.z+=(o.tz-o.z)*k;o.h=turn(o.h,o.th,k);const sp=Math.hypot(o.x-ox,o.z-oz)/Math.max(dt,1e-3);
   const two=o.veh&&VT[o.vt].two;o.m.visible=o.mode==='foot'||!!two;if(o.veh){o.veh.visible=true;o.veh.position.set(o.x,onWalk(o.x,o.z)?.3:0,o.z);o.veh.rotation.y=o.h}
   if(o.mode==='foot'){const r=animate(o.m,Math.min(sp,12),dt);o.m.position.set(o.x,(o.y||0)+(o.y?0:onWalk(o.x,o.z)?.3:0),o.z);o.m.rotation.set(r*.2,o.h,0)}
   else if(two){seatRider(o.m,{x:o.x,z:o.z,h:o.h,t:o.vt},0);ridePose(o.m,clock*sp*1.1,VT[o.vt].pedal)}}
- if((netT-=dt)>0)return;netT=.1;const c=P.car;
+ if(!net||(netT-=dt)>0)return;netT=net.every||.1;const c=P.car;
  net.presence({x:+P.x.toFixed(2),z:+P.z.toFixed(2),h:+(P.mode==='car'?c.h:P.h).toFixed(3),y:P.roof?+P.y.toFixed(2):0,...(P.mode==='car'?{x:+c.x.toFixed(2),z:+c.z.toFixed(2),t:c.t,c:c.col||0xffffff}:{}),
   m:P.inside?'in':P.mode,who:P.who,n:myName(),lv:Math.min(level+1,9),rk:rankOf(xp),w:wanted}).catch(()=>{})}
-let listT=0;function netHud(){if(!net)return;const box=$('online');box.hidden=false;const L=[...others.values()];
- if(clock-listT>1||clock<listT){listT=clock;box.firstChild.textContent=L.length?`Online now: ${L.length+1}`:'Online: just you. Share the game link to play together!';
+let listT=0;function netHud(){if(!net&&!bots.length&&!netState)return;const box=$('online');box.hidden=false;const L=[...others.values()],real=L.filter(o=>!o.bot).length;
+ if(clock-listT>1||clock<listT){listT=clock;box.firstChild.textContent=(netState||(net?(real?`Online now: ${real+1} players`:'Online: just you. Share the link to play together!'):'Offline'))+(bots.length?` · ${bots.length} bots (B hides)`:'');
  const ul=box.lastChild;ul.textContent='';for(const o of[{name:myName()+' (you)',lv:Math.min(level+1,9),rk:RANKS[rankOf(xp)][1]},...L]){const li=document.createElement('div');li.textContent=`${o.name} · L${o.lv} · ${o.rk}`;ul.appendChild(li)}}
  for(const o of L){const v=o.veh||o.m;bv.set(o.x,(o.y||0)+(o.veh?(VT[o.vt].two?2.3:o.vt==='car'?2.2:3.6):2.4),o.z);const far=bv.distanceTo(camera.position)>90;bv.project(camera);const off=far||bv.z>1||!v.visible||P.inside;
   o.tag.style.display=off?'none':'';if(!off){o.tag.style.left=(bv.x+1)/2*VW+'px';o.tag.style.top=(1-bv.y)/2*VH+'px'}}}
-function netDots(){for(const o of others.values())if(o.mode!=='in')dot(o.x,o.z,5,'#9b5de5')}
-if(window.claude&&window.claude.use)window.claude.use('room').then(r=>{if(!r)return;net=r;
- net.onPeers(ch=>{for(const p of ch.left)dropPeer(p.peer);for(const p of[...ch.joined,...ch.updated])if(!p.sameTab&&p.kind==='viewer'&&!p.isMe)seePeer(p)},()=>{for(const id of[...others.keys()])dropPeer(id);net=null;$('online').hidden=true})}).catch(()=>{});
+function netDots(){for(const o of others.values())if(o.mode!=='in')dot(o.x,o.z,o.bot?4:5,o.bot?'#c9b6e8':'#9b5de5')}
+// On claude.ai the page's own "room" links players. Everywhere else (GitHub Pages, a file on your computer) players meet
+// through a free public message server (MQTT): each player posts where they are to neon-by-the-bay/v1/<room>/<their id>,
+// and listens to everyone else in the same room. Add ?room=myfriends to the link for a private-ish town of your own.
+let netState='';
+function mqttRoom(){return new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)}).then(()=>{
+ const room=(new URLSearchParams(location.search).get('room')||'town').replace(/[^\w-]/g,'').slice(0,24)||'town',base=`neon-by-the-bay/v1/${room}/`,id=Math.random().toString(36).slice(2,10),me=base+id;
+ const urls=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'],seen=new Map(),pres={};let k=0,cli=null,cb=null,fails=0;
+ const emit=ch=>{if(cb)cb({joined:[],updated:[],left:[],...ch})};
+ const connect=()=>{netState='Connecting to the town…';fails=0;
+  cli=mqtt.connect(urls[k],{clientId:'nbb_'+id+'_'+k,clean:true,keepalive:30,reconnectPeriod:3000,connectTimeout:8000,will:{topic:me,payload:'',qos:0,retain:false}});
+  cli.on('connect',()=>{netState='';fails=0;cli.subscribe(base+'+')});
+  cli.on('error',()=>{});
+  cli.on('close',()=>{if(cli.connected)return;netState='Reconnecting…';if(++fails>=2){const old=cli;cli=null;old.end(true);k=(k+1)%urls.length;connect()}});
+  cli.on('message',(t,buf)=>{if(t===me||!t.startsWith(base)||buf.length>2000)return;const pid=t.slice(base.length);if(!/^\w{1,16}$/.test(pid))return;
+   if(!buf.length){if(seen.delete(pid))emit({left:[{peer:pid}]});return}
+   let q;try{q=JSON.parse(new TextDecoder().decode(buf))}catch(_){return}if(!q||typeof q!=='object'||Array.isArray(q))return;
+   const p={peer:pid,kind:'viewer',isMe:false,sameTab:false,presence:q},isNew=!seen.has(pid);seen.set(pid,Date.now());emit(isNew?{joined:[p]}:{updated:[p]})})};
+ connect();
+ setInterval(()=>{const now=Date.now();if(cli&&cli.connected&&pres.n)cli.publish(me,JSON.stringify(pres));   // still here, even while paused
+ for(const[pid,t]of seen)if(now-t>6000){seen.delete(pid);emit({left:[{peer:pid}]})}},2000);   // quietly gone (closed the laptop)
+ addEventListener('pagehide',()=>{if(cli&&cli.connected){cli.publish(me,'');cli.end()}});
+ return{every:.15,presence(patch){Object.assign(pres,patch);if(cli&&cli.connected)cli.publish(me,JSON.stringify(pres));return Promise.resolve()},onPeers(fn){cb=fn}}})}
+const joinNet=r=>{if(!r)return;net=r;net.onPeers(ch=>{for(const p of ch.left)dropPeer(p.peer);for(const p of[...ch.joined,...ch.updated])if(!p.sameTab&&p.kind==='viewer'&&!p.isMe)seePeer(p)},
+ ()=>{for(const id of[...others.keys()])if(!others.get(id).bot)dropPeer(id);net=null})};
+if(window.claude&&window.claude.use)window.claude.use('room').then(joinNet).catch(()=>{});
+else if(location.protocol.startsWith('http'))mqttRoom().then(joinNet).catch(()=>{netState='Offline (could not reach the multiplayer server)'});
+// ---------- bots: computer players who drive and walk around town, so you can see what playing together looks like ----------
+// They show up exactly like real players (name tag, purple dot on the map, chat bubbles) but have 🤖 in their name. B hides them.
+const bots=[];let botsOn=(()=>{try{return localStorage.getItem('neon-bay-bots')!=='off'}catch(_){return true}})(),botT=0;
+const BOT_NAMES=['🤖 Priya','🤖 Arjun','🤖 Max'],BOT_SAY=['Hi! 👋','Race you!','Nice ride!','Follow me!','This town is fun!','Anyone up for a race?','Watch out, cops!','Beach time 🏖️'],BOT_RIDE=['car','car','truck','bus','moto','bike','foot','foot'];
+const BOT_SPD={foot:3.4,bike:7,moto:14,car:13,truck:10,bus:9};
+const botPt=(i,j,d,off)=>{const h=d*Math.PI/2;return[i*C-Math.cos(h)*off,j*C+Math.sin(h)*off]};
+function botNext(b){const ds=[0,1,2,3].filter(d=>d!==(b.d+2)%4&&b.i+DX[d]>=0&&b.i+DX[d]<=N&&b.j+DZ[d]>=0&&b.j+DZ[d]<=N);b.d=pick(ds.length?ds:[(b.d+2)%4])}
+function botPlace(b){const me=ppos();b.i=clamp(Math.round(me.x/C)+Math.floor(rnd(-1,2)),0,N);b.j=clamp(Math.round(me.z/C)+Math.floor(rnd(-1,2)),0,N);b.d=Math.floor(rnd(0,4));botNext(b);
+ [b.x,b.z]=botPt(b.i,b.j,b.d,b.off());b.fresh=true}
+function botMode(b){b.ride=pick(BOT_RIDE);b.col=pick([0xd7263d,0x1fb5a8,0xffd23f,0x2b2d42,0xf4f4f0,0x3a86ff,0xff8c42]);b.modeT=rnd(25,50)}
+function botsSpawn(){const ids=Object.keys(HEROES);for(let k=0;k<BOT_NAMES.length;k++){const b={id:'bot'+k,name:BOT_NAMES[k],who:ids[(k*2+1)%ids.length],lv:1+k,rk:k,say:null,sayT:rnd(4,12)+k*5,
+  off(){return this.ride==='foot'?7.6:3.5}};botMode(b);botPlace(b);bots.push(b)}}
+function botsOff(){for(const b of bots)dropPeer(b.id);bots.length=0}
+function toggleBots(){botsOn=!botsOn;try{localStorage.setItem('neon-bay-bots',botsOn?'on':'off')}catch(_){}if(!botsOn)botsOff();toast(botsOn?'Bots on: 3 computer players join you':'Bots off')}
+function botsTick(dt){if(!botsOn||state!=='play'){return}if(!bots.length)botsSpawn();const me=ppos();
+ for(const b of bots){if((b.modeT-=dt)<=0){botMode(b);[b.x,b.z]=botPt(b.i,b.j,b.d,b.off())}
+  if(Math.hypot(b.x-me.x,b.z-me.z)>170)botPlace(b);   // wandered too far: come back near you
+  const[tx,tz]=botPt(b.i+DX[b.d],b.j+DZ[b.d],b.d,b.off()),dx=tx-b.x,dz=tz-b.z,dist=Math.hypot(dx,dz),step=BOT_SPD[b.ride]*dt;
+  if(dist<=step){b.i+=DX[b.d];b.j+=DZ[b.d];b.x=tx;b.z=tz;botNext(b)}else{b.x+=dx/dist*step;b.z+=dz/dist*step}
+  b.h=Math.atan2(dx,dz);
+  if((b.sayT-=dt)<=0){b.sayT=rnd(14,35);b.say={s:pick(BOT_SAY),at:Date.now()}}}
+ if((botT-=dt)>0)return;botT=.1;
+ for(const b of bots){const foot=b.ride==='foot';seePeer({peer:b.id,bot:true,presence:{x:b.x,z:b.z,h:b.h,y:0,m:foot?'foot':'car',t:foot?undefined:b.ride,c:b.col,who:b.who,n:b.name,lv:b.lv,rk:b.rk,w:0,say:b.say}});
+  if(b.fresh){const o=others.get(b.id);if(o){o.x=o.tx;o.z=o.tz}b.fresh=false}}}
 // ---------- loop & input ----------
 let last=performance.now();
 function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(state==='play'){update(dt);audioTick()}view(state==='title'?dt*.2:dt);hud();draw();requestAnimationFrame(frame)}
@@ -1509,6 +1557,7 @@ addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;if
   if(e.code==='KeyN'){A.mus=!A.mus;tuneLabel();toast(A.mus?'Music on':'Music off')}
   if(e.code==='KeyH')sfx.horn();
   {const n=+e.key;if(n>=1&&n<=CHAT.length)chat(CHAT[n-1])}
+  if(e.code==='KeyB')toggleBots();
   if(e.code==='KeyV'&&PO.main){postOn=!postOn;toast(postOn?'Graphics: cinematic (glow and colour on)':'Graphics: fast (glow off)')}
   if(e.code==='KeyT')talk();
   if(e.code==='KeyG'&&P.mode==='foot'){const ids=Object.keys(HEROES);makePlayer(ids[(ids.indexOf(P.who)+1)%ids.length]);toast('Playing as '+HEROES[P.who].name)}
