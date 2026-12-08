@@ -78,7 +78,7 @@ python -m venv .venv
 ```
 
 ```powershell
-.venv\Scripts\python -m pip install -r python-gameequirements.txt
+.venv\Scripts\python -m pip install -r python-game\requirements.txt
 ```
 
 `.venv` is a private box for this project's libraries. The game engine is [Ursina](https://www.ursinaengine.org/),
