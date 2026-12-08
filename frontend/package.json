@@ -1,0 +1,23 @@
+{
+  "name": "neon-by-the-bay",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Neon by the Bay - the browser game (TypeScript + three.js)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "mqtt": "5.10.1",
+    "three": "0.128.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.128.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}

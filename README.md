@@ -1,17 +1,20 @@
 # Neon by the Bay
 
 A small open-world game about a sunny beach city: drive, run delivery jobs, grab cash and listen to the car radio.
-It comes in two versions:
+It comes in two versions, kept together in this one project:
 
-| Version | Where it runs | Folder |
-|---|---|---|
-| **Python game** (the learning course) | On your PC, in a window | the `lesson*.py` files |
-| **Browser game** (the finished demo) | In any web browser, nothing to install | [`docs/index.html`](docs/index.html) |
+| Version | Where it runs | Language | Folder |
+|---|---|---|---|
+| **Browser game** (play from a link, multiplayer, bots) | In any web browser, nothing to install | TypeScript + three.js | [`frontend/`](frontend/) (the finished page is built into [`docs/index.html`](docs/index.html)) |
+| **Python game** (the learning course) | On your PC, in a window | Python + Ursina | [`python-game/`](python-game/) |
+| **Game server** (coming next: real multiplayer, logins, saves, AI) | Online | Python + FastAPI | `backend/` |
+
+**Play online:** https://suhana2208.github.io/neon-by-the-bay/ (add `?room=anyword` to the link for a private town with your friends)
 
 ## Quick start (Windows)
 
 - Double-click **`Play in browser.bat`** for the browser game.
-- Double-click **`Play Python game.bat`** for the Python game (lesson 4). The first time, it sets Python up by itself.
+- Double-click **`Play Python game.bat`** for the Python game (lesson 7). The first time, it sets Python up by itself.
 
 ## Play in the browser
 
@@ -20,6 +23,46 @@ It comes in two versions:
   `https://YOUR-USERNAME.github.io/neon-by-the-bay/`
 
 The Python lessons can't run in a browser: Python games run on your computer.
+
+---
+
+## The browser game in TypeScript
+
+The browser game's code is in `frontend/src/`, written in **TypeScript** (JavaScript with types, so many mistakes
+show up before the game even runs). **Vite** turns it into one small, fast page at `docs/index.html`, which is what
+GitHub Pages shows at the link above.
+
+| File | What's in it |
+|---|---|
+| `src/main.ts` | Starts the game |
+| `src/game.ts` | The game itself (being moved into smaller typed files, piece by piece) |
+| `src/util.ts` | Small helpers: random numbers, angles, finding things on the page |
+| `src/world/constants.ts` | The size of the town: blocks, roads, the grid |
+| `src/net/mqttRoom.ts` | Playing together through a free public message server |
+| `src/style.css` | How the buttons, menus and HUD look |
+
+You need [Node.js](https://nodejs.org/) (version 20 or newer). In PowerShell:
+
+```powershell
+cd frontend
+```
+
+```powershell
+npm install
+```
+
+```powershell
+npm run dev
+```
+
+Then open http://localhost:5173. Every time you save a file, the game reloads by itself.
+When you are happy, build the page that goes online (this also checks the types):
+
+```powershell
+npm run build
+```
+
+Commit and push the updated `docs/index.html` and the link shows the new version after a minute.
 
 ---
 
@@ -35,7 +78,7 @@ python -m venv .venv
 ```
 
 ```powershell
-.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m pip install -r python-gameequirements.txt
 ```
 
 `.venv` is a private box for this project's libraries. The game engine is [Ursina](https://www.ursinaengine.org/),
@@ -43,8 +86,14 @@ a beginner-friendly 3D library for Python.
 
 ### 2. Run a lesson
 
+The lessons are in the `python-game` folder:
+
 ```powershell
-.venv\Scripts\python lesson4_alive.py
+cd python-game
+```
+
+```powershell
+..\.venv\Scripts\python lesson4_alive.py
 ```
 
 Press **Esc** or the red X to close the game window.
@@ -119,5 +168,5 @@ address to the new one. Then update your PC with
 
 ## For the curious
 
-`tools/smoke_test.py` runs a lesson for a few seconds with keys "held down", saves a screenshot and closes.
+`python-game/tools/smoke_test.py` runs a lesson for a few seconds with keys "held down", saves a screenshot and closes.
 It was used to check that every lesson works.

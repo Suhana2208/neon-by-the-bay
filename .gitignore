@@ -5,3 +5,6 @@ __pycache__/
 sounds/
 _test_*.py
 .claude/
+
+# the browser game: libraries installed by npm (npm install puts them back)
+node_modules/
