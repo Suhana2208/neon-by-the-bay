@@ -127,8 +127,8 @@ def test_ai_answer_uses_knowledge_and_offers(use_fake):
     sent = fake.chats[0]
     assert sent["model"] == shopkeeper.MODEL and sent["format"] == shopkeeper.SCHEMA and sent["stream"] is False
     system, msg = sent["messages"][0]["content"], sent["messages"][1]["content"]
-    assert "Ravi" in system
-    assert "<town_knowledge>" in msg and "every morning at six" in msg
+    assert "Ravi" in system and "every morning at six" in system  # their own story is part of who they are
+    assert "<town_knowledge>" in msg
     assert "Do you have food?" in msg and "Customer: Hello" in msg and "You: Hi Asha!" in msg
     assert "id=sandwich: Sandwich, $7" in msg and "Cola, $4, at the drinks fridge" in msg
 
@@ -175,3 +175,16 @@ def test_game_website_may_call_the_server():
         assert r.headers.get("access-control-allow-origin") == "https://suhana2208.github.io"
         r = client.options("/ai/shopkeeper", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
         assert r.headers.get("access-control-allow-origin") is None
+
+
+def test_slow_meaning_search_falls_back_to_keywords(tmp_path, monkeypatch):
+    asyncio.run(_test_slow_meaning_search_falls_back_to_keywords(tmp_path, monkeypatch))
+
+
+async def _test_slow_meaning_search_falls_back_to_keywords(tmp_path, monkeypatch):
+    monkeypatch.setattr(rag, "CACHE_FILE", tmp_path / "embeddings.json")
+    ollama = rag.Ollama("http://ollama.test", "embed", transport=httpx.MockTransport(FakeOllama().handle))
+    kb = rag.Knowledge(rag.load_chunks(), "embed")
+    assert await kb.prepare(ollama)
+    monkeypatch.setattr(rag, "QUERY_WAIT", 0)  # no time at all for the meaning search
+    assert (await kb.search("which shop sells burritos?", ollama))[0].title == "Rosa of Taco Wave"

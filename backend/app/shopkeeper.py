@@ -25,7 +25,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .rag import Knowledge, Ollama, load_chunks
+from .rag import Chunk, Knowledge, Ollama, load_chunks
 
 log = logging.getLogger("shopkeeper")
 
@@ -91,11 +91,12 @@ You work in the shop "{shop}".
 How to answer:
 - Stay in character. Answer in 1 to 3 short sentences (at most about 40 words), friendly and fun.
 - Use the facts in <town_knowledge> when they help (about you, the town and how things work there).
-  Don't make up facts about the town that aren't there.
+  Don't make up facts about the town that aren't there, and don't invent flavours or kinds of items.
+- You are inside {shop}: talk about it as "my shop" or "here", never as another place to visit.
 - Keep it suitable for all ages.
 - Answer in the language the customer writes in (if they mix Hindi and English, you can too).
 - You only sell the items listed in the shop details. Prices are fixed by the shop: never change them, never
-  give discounts, freebies or credit, and never invent items.
+  give or promise discounts, freebies or credit, and never invent items.
 - If the customer wants something that is sold where they are standing, put its id in "offer"
   (otherwise leave "offer" empty). If it is sold elsewhere in the shop, tell them where.
 - If they ask for something you don't sell, say so kindly and suggest something you do sell, or another kind
@@ -220,23 +221,25 @@ async def warm_up() -> None:
         log.warning("Ollama is not running: shopkeepers use built-in lines until it is (see README)")
 
 
-async def retrieve(req: TalkRequest) -> list[str]:
-    """The R in RAG: the knowledge sections that fit what the customer said (and this shop)."""
+async def retrieve(req: TalkRequest) -> tuple[Chunk | None, list[Chunk]]:
+    """The R in RAG: this shopkeeper's own story, and the knowledge sections that fit what the customer said."""
     kb = await knowledge()
     who = PERSONALITY.get(req.shop, "").split(",")[0]
+    own = next((c for c in kb.chunks if req.shop in c.title or (who and c.title.startswith(who + " "))), None)
     # the question plus the last thing said, so "how much is it?" still knows what "it" is
     recent = " ".join(t.text for t in req.history[-1:])
-    found = await kb.search(f"{req.message} {recent}", ollama() if kb.vectors else None, top=3)
-    own = [c for c in kb.chunks if req.shop in c.title or (who and c.title.startswith(who + " "))]
-    picked = own[:1] + [c for c in found if c not in own[:1]]
-    return [f"[{c.title}] {c.text}" for c in picked[:4]]
+    found = await kb.search(f"{req.message} {recent}", ollama() if kb.vectors else None, top=4)
+    return own, [c for c in found if c is not own][:3]
 
 
 async def ask_ai(req: TalkRequest) -> TalkReply | None:
     """Looks up the facts, then asks the local model for the shopkeeper's answer. None if it didn't work."""
     global _paused_until
     persona = PERSONALITY.get(req.shop, "a friendly shopkeeper in a beach town.")
-    facts = await retrieve(req)
+    own, found = await retrieve(req)
+    if own:  # their own story goes with "who you are", apart from the facts about the question
+        persona += "\nYour story: " + own.text
+    facts = [f"[{c.title}] {c.text}" for c in found]
     data = await ollama().chat(MODEL, SYSTEM.format(persona=persona, shop=req.shop), conversation(req, facts), SCHEMA)
     if data is None:
         _paused_until = time.monotonic() + PAUSE_AFTER_ERROR
@@ -246,7 +249,7 @@ async def ask_ai(req: TalkRequest) -> TalkReply | None:
     if not reply:
         return None
     sold_here = {i.id for i in req.items if i.place == req.place}
-    return TalkReply(reply=reply, offer=offer if offer in sold_here else None, ai=True, sources=[f.split("]")[0][1:] for f in facts])
+    return TalkReply(reply=reply, offer=offer if offer in sold_here else None, ai=True, sources=[c.title for c in ([own] if own else []) + found])
 
 
 async def talk(req: TalkRequest, who: str) -> TalkReply:

@@ -16,6 +16,7 @@ If Ollama isn't running, keyword search still works on its own.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -32,6 +33,7 @@ log = logging.getLogger("rag")
 KNOWLEDGE_DIR = Path(__file__).resolve().parent.parent / "knowledge"
 CACHE_FILE = Path(__file__).resolve().parent.parent / ".cache" / "embeddings.json"
 RRF_K = 60  # the usual constant for reciprocal rank fusion
+QUERY_WAIT = 1.5  # seconds to wait for the meaning search; slower than that, keyword search answers alone
 
 STOP_WORDS = set(
     "a an and are as at be but by can do does for from get got has have he her him his how i if in is it its me my "
@@ -156,7 +158,11 @@ class Knowledge:
         kw = self.bm25.scores(words(question))
         rankings.append([i for i in sorted(range(len(kw)), key=lambda i: -kw[i]) if kw[i] > 0])
         if ollama and self.vectors:
-            q = await ollama.embed([f"search_query: {question}"])
+            try:
+                q = await asyncio.wait_for(ollama.embed([f"search_query: {question}"]), QUERY_WAIT)
+            except TimeoutError:
+                log.info("Meaning search too slow this time; using keyword search")
+                q = None
             if q:
                 sim = [cosine(q[0], v) for v in self.vectors]
                 rankings.append(sorted(range(len(sim)), key=lambda i: -sim[i])[: top * 3])
@@ -205,7 +211,7 @@ class Ollama:
                     "format": schema,
                     "stream": False,
                     "keep_alive": "30m",  # keep the model loaded so the next answer is quick
-                    "options": {"temperature": 0.7, "num_predict": max_words * 2, "num_ctx": 4096},
+                    "options": {"temperature": 0.5, "num_predict": max_words * 3, "num_ctx": 4096},
                 },
             )
             r.raise_for_status()
