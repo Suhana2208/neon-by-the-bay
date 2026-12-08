@@ -7,30 +7,9 @@
 // What other players send is only data: the game checks every number and shows names as plain text.
 
 import type { MqttClient } from 'mqtt';
+import { makePeer, roomFromLink, type PeerChange, type Room } from './room';
 
-/** One other player, as the game sees them. */
-export interface Peer {
-  peer: string;
-  kind: 'viewer';
-  isMe: false;
-  sameTab: false;
-  presence: Record<string, unknown>;
-}
-
-/** What changed since last time: who arrived, who moved, who left. */
-export interface PeerChange {
-  joined: Peer[];
-  updated: Peer[];
-  left: { peer: string }[];
-}
-
-/** The same shape as claude.ai's room, so the game can use either one. */
-export interface Room {
-  /** How often (seconds) the game should send its position. */
-  every: number;
-  presence(patch: Record<string, unknown>): Promise<void>;
-  onPeers(fn: (change: PeerChange) => void): void;
-}
+export type { Room } from './room';
 
 const SERVERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
 const GONE_AFTER_MS = 6000; // not heard from for this long = left (closed the laptop)
@@ -40,9 +19,7 @@ export async function mqttRoom(onStatus: (text: string) => void): Promise<Room> 
   // mqtt.js is only downloaded when it is needed (not on claude.ai)
   const mqtt = (await import('mqtt')).default;
 
-  const roomName =
-    (new URLSearchParams(location.search).get('room') || 'town').replace(/[^\w-]/g, '').slice(0, 24) || 'town';
-  const base = `neon-by-the-bay/v1/${roomName}/`;
+  const base = `neon-by-the-bay/v1/${roomFromLink()}/`;
   const id = Math.random().toString(36).slice(2, 10);
   const me = base + id;
 
@@ -100,7 +77,7 @@ export async function mqttRoom(onStatus: (text: string) => void): Promise<Room> 
         return;
       }
       if (!q || typeof q !== 'object' || Array.isArray(q)) return;
-      const p: Peer = { peer: pid, kind: 'viewer', isMe: false, sameTab: false, presence: q as Record<string, unknown> };
+      const p = makePeer(pid, q as Record<string, unknown>);
       const isNew = !seen.has(pid);
       seen.set(pid, Date.now());
       emit(isNew ? { joined: [p] } : { updated: [p] });

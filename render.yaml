@@ -1,0 +1,14 @@
+# Puts the Python game server online on Render (render.com), free plan.
+# On Render: New > Blueprint > pick this GitHub repository. It reads this file and does the rest.
+services:
+  - type: web
+    name: neon-by-the-bay-server
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5

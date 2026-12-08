@@ -7,7 +7,7 @@ It comes in two versions, kept together in this one project:
 |---|---|---|---|
 | **Browser game** (play from a link, multiplayer, bots) | In any web browser, nothing to install | TypeScript + three.js | [`frontend/`](frontend/) (the finished page is built into [`docs/index.html`](docs/index.html)) |
 | **Python game** (the learning course) | On your PC, in a window | Python + Ursina | [`python-game/`](python-game/) |
-| **Game server** (coming next: real multiplayer, logins, saves, AI) | Online | Python + FastAPI | `backend/` |
+| **Game server** (multiplayer now; logins, saves and AI next) | On your PC or online | Python + FastAPI | [`backend/`](backend/) |
 
 **Play online:** https://suhana2208.github.io/neon-by-the-bay/ (add `?room=anyword` to the link for a private town with your friends)
 
@@ -38,7 +38,9 @@ GitHub Pages shows at the link above.
 | `src/game.ts` | The game itself (being moved into smaller typed files, piece by piece) |
 | `src/util.ts` | Small helpers: random numbers, angles, finding things on the page |
 | `src/world/constants.ts` | The size of the town: blocks, roads, the grid |
-| `src/net/mqttRoom.ts` | Playing together through a free public message server |
+| `src/net/room.ts` | What "playing together" looks like to the game (shared by the ways below) |
+| `src/net/serverRoom.ts` | Playing together through our own Python game server |
+| `src/net/mqttRoom.ts` | Playing together through a free public message server (used when our server isn't set up or can't be reached) |
 | `src/audio/audio.ts` | Every sound: effects, car engine, police siren and the 3 radio stations, all made with maths |
 | `src/data/vehicles.ts` | Cars, trucks, buses, motorbikes, bicycles: speed, steering, size, toughness |
 | `src/data/heroes.ts` | Maya, Leo and Sam |
@@ -70,6 +72,61 @@ npm run build
 ```
 
 Commit and push the updated `docs/index.html` and the link shows the new version after a minute.
+
+---
+
+## The game server (Python + FastAPI)
+
+The server in `backend/` connects players: each browser sends where its player is about 10 times a second,
+and 10 times a second the server sends everyone one message with whoever moved. It checks every message
+(size, shape, how often) and keeps each `?room=` separate.
+
+| File | What's in it |
+|---|---|
+| `app/main.py` | The web server: `/ws/{room}` for players, `/health` to check it is alive |
+| `app/rooms.py` | The multiplayer rules: rooms, players, checking messages, sending updates |
+| `tests/test_multiplayer.py` | Automatic tests: pretend players join, move, chat and leave |
+
+### Run it on your computer
+
+Double-click **`Run game server.bat`**, then open the game with your server:
+https://suhana2208.github.io/neon-by-the-bay/?server=ws://localhost:8000
+
+Or by hand, in PowerShell:
+
+```powershell
+cd backend
+```
+
+```powershell
+python -m venv .venv
+```
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+```
+
+```powershell
+.venv\Scripts\python -m uvicorn app.main:app --reload
+```
+
+Run the tests:
+
+```powershell
+.venv\Scripts\python -m pytest
+```
+
+### Put it online (free, on Render)
+
+1. Sign up at [render.com](https://render.com) with your GitHub account.
+2. **New > Blueprint**, pick the `neon-by-the-bay` repository. Render reads `render.yaml` and starts the server.
+3. Copy its address (like `https://neon-by-the-bay-server.onrender.com`).
+4. Create `frontend/.env.production` with one line, using `wss://` instead of `https://`:
+   `VITE_GAME_SERVER=wss://neon-by-the-bay-server.onrender.com`
+5. `npm run build` in `frontend`, then commit and push. Everyone who opens the link now plays through your server.
+
+On the free plan the server sleeps after 15 minutes with nobody playing, and takes about a minute to wake up.
+Until it is awake the game quietly uses the free public server, so nobody is stuck.
 
 ---
 

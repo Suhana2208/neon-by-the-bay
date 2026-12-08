@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { $, rnd, pick, clamp, turn } from './util';
 import { N, B, R, C, W, DX, DZ } from './world/constants';
 import { mqttRoom } from './net/mqttRoom';
+import { gameServerUrl, serverRoom } from './net/serverRoom';
 import { A, STATIONS, audioInit, sfx, speak } from './audio/audio';
 import { VT, NAMES, CAR_COLOURS, PARKED, TRAFFIC } from './data/vehicles';
 import { HEROES } from './data/heroes';
@@ -1301,7 +1302,8 @@ let netState='';
 const joinNet=r=>{if(!r)return;net=r;net.onPeers(ch=>{for(const p of ch.left)dropPeer(p.peer);for(const p of[...ch.joined,...ch.updated])if(!p.sameTab&&p.kind==='viewer'&&!p.isMe)seePeer(p)},
  ()=>{for(const id of[...others.keys()])if(!others.get(id).bot)dropPeer(id);net=null})};
 if(window.claude&&window.claude.use)window.claude.use('room').then(joinNet).catch(()=>{});
-else if(location.protocol.startsWith('http'))mqttRoom(t=>{netState=t}).then(joinNet).catch(()=>{netState='Offline (could not reach the multiplayer server)'});
+else if(location.protocol.startsWith('http')){const srv=gameServerUrl(),status=t=>{netState=t},viaMqtt=()=>mqttRoom(status);   // our own server if there is one, else the free public one
+ (srv?serverRoom(srv,status).catch(viaMqtt):viaMqtt()).then(joinNet).catch(()=>{netState='Offline (could not reach the multiplayer server)'})}
 // ---------- bots: computer players who drive and walk around town, so you can see what playing together looks like ----------
 // They show up exactly like real players (name tag, purple dot on the map, chat bubbles) but have 🤖 in their name. B hides them.
 const bots=[];let botsOn=(()=>{try{return localStorage.getItem('neon-bay-bots')!=='off'}catch(_){return true}})(),botT=0;
