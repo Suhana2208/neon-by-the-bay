@@ -39,6 +39,13 @@ GitHub Pages shows at the link above.
 | `src/util.ts` | Small helpers: random numbers, angles, finding things on the page |
 | `src/world/constants.ts` | The size of the town: blocks, roads, the grid |
 | `src/net/mqttRoom.ts` | Playing together through a free public message server |
+| `src/audio/audio.ts` | Every sound: effects, car engine, police siren and the 3 radio stations, all made with maths |
+| `src/data/vehicles.ts` | Cars, trucks, buses, motorbikes, bicycles: speed, steering, size, toughness |
+| `src/data/heroes.ts` | Maya, Leo and Sam |
+| `src/data/guns.ts` | Pistol, SMG, shotgun |
+| `src/data/shops.ts` | The 9 shops, all 32 items with prices, and what each shop sells where |
+| `src/data/missions.ts` | The 3 levels and their missions |
+| `src/data/progress.ts` | Ranks and achievements |
 | `src/style.css` | How the buttons, menus and HUD look |
 
 You need [Node.js](https://nodejs.org/) (version 20 or newer). In PowerShell:
