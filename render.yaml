@@ -13,6 +13,3 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.13.5
-      # your Claude API key for the AI shopkeepers: Render asks you for it (it is never stored in GitHub)
-      - key: ANTHROPIC_API_KEY
-        sync: false

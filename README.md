@@ -86,9 +86,11 @@ and 10 times a second the server sends everyone one message with whoever moved. 
 |---|---|
 | `app/main.py` | The web server: `/ws/{room}` for players, `/health` to check it is alive |
 | `app/rooms.py` | The multiplayer rules: rooms, players, checking messages, sending updates |
-| `app/shopkeeper.py` | AI shopkeepers: each shop's person answers in character (with Claude), and can offer you an item |
+| `app/shopkeeper.py` | AI shopkeepers: each shop's person answers in character (free local AI), and can offer you an item |
+| `app/rag.py` | The RAG pipeline: splits the knowledge into sections, finds the ones that fit a question (keywords + meaning) |
+| `knowledge/*.md` | What the shopkeepers know: their own stories, the town, the police, how to play. Add to it freely |
 | `tests/test_multiplayer.py` | Automatic tests: pretend players join, move, chat and leave |
-| `tests/test_shopkeeper.py` | Automatic tests for the shopkeepers, with a pretend AI (no cost) |
+| `tests/test_shopkeeper.py` | Automatic tests for the shopkeepers and the search, with a pretend Ollama |
 
 ### Run it on your computer
 
@@ -119,24 +121,39 @@ Run the tests:
 .venv\Scripts\python -m pytest
 ```
 
-### AI shopkeepers
+### AI shopkeepers (free, runs on your own computer)
 
 At any shop counter, type anything to the shopkeeper (Ravi at Bay Mart, Lucia at Sunset Café, Kai at Surf Shack…).
-With Claude set up on the server they answer in character, in your language, and can offer you an item to buy
-(prices always come from the game). Without it, they answer with simple built-in lines.
+They answer in character, in your language, and can offer you an item to buy (prices always come from the game).
+No paid AI service is used: everything runs on your computer, for free.
 
-To switch the AI on, the server needs a Claude API key from [platform.claude.com](https://platform.claude.com)
-(it costs a little per message). Keep the key **only on the server**, never in the game page, where anyone could read it.
-On your computer, in PowerShell, before starting the server:
+How it works (this is called a **RAG pipeline**, retrieval-augmented generation):
+
+1. **Knowledge**: `backend/knowledge/*.md` is a small wiki about the town. Each `## heading` is one section.
+2. **Retrieval**: when you say something, the server finds the 3 sections that fit best, two ways at once:
+   keyword search (**BM25**, good for names like "Hank") and meaning search (**embeddings** from the
+   `nomic-embed-text` model, so "I'm hurt" finds the first-aid kit). The two lists are mixed with
+   reciprocal rank fusion. The shopkeeper's own story is always included.
+3. **Generation**: the open-source language model **Qwen 2.5 (3B)** reads those sections, the shop's items
+   and your message, and answers as the shopkeeper, in a fixed JSON shape `{"reply", "offer"}`.
+
+The models run in [Ollama](https://ollama.com), a free program. One time, after installing it:
 
 ```powershell
-$env:ANTHROPIC_API_KEY = "paste-your-key-here"
+ollama pull qwen2.5:3b
 ```
 
-On Render, add it under the service's **Environment** as `ANTHROPIC_API_KEY`.
-Limits that keep the bill small (change them with environment variables): 8 messages a minute and 150 a day per
-player (`NEON_AI_PER_MINUTE`, `NEON_AI_PER_DAY`), and 2000 a day for the whole server (`NEON_AI_DAILY_LIMIT`).
-The model is `claude-opus-5-5` (`NEON_AI_MODEL` to change it, for example to the cheaper `claude-haiku-5-5`).
+```powershell
+ollama pull nomic-embed-text
+```
+
+Then start the game server (`Run game server.bat`) and open the game with `?server=ws://localhost:8000`.
+The first answer takes a few seconds while the model loads; after that it stays loaded for 30 minutes.
+Without Ollama, shopkeepers answer with simple built-in lines, so the game never breaks.
+
+Settings (environment variables): `NEON_AI_MODEL` (default `qwen2.5:3b`; try `llama3.2:3b` or, with more memory,
+`qwen2.5:7b`), `NEON_EMBED_MODEL`, `NEON_OLLAMA_URL` (default `http://localhost:11434`), and the limits that
+stop one player keeping the AI busy: `NEON_AI_PER_MINUTE` (8), `NEON_AI_PER_DAY` (150), `NEON_AI_DAILY_LIMIT` (2000).
 
 ### Put it online (free, on Render)
 
@@ -149,6 +166,8 @@ The model is `claude-opus-5-5` (`NEON_AI_MODEL` to change it, for example to the
 
 On the free plan the server sleeps after 15 minutes with nobody playing, and takes about a minute to wake up.
 Until it is awake the game quietly uses the free public server, so nobody is stuck.
+Render's free plan has no room for an AI model, so there the shopkeepers use their built-in lines;
+the AI shopkeepers work when the server runs on your computer with Ollama.
 
 ---
 

@@ -1,19 +1,20 @@
 """AI shopkeepers: talk to the person behind the counter and they answer in character.
 
-The game sends what the player typed, which shop they are in, and what is sold there. We ask Claude
-(Anthropic's AI) to answer as that shop's shopkeeper. The answer comes back in a fixed shape:
+Everything runs for free on our own computer, with no paid AI service:
+- a small open-source language model (Qwen 2.5, 3 billion parameters) run by Ollama writes the answers;
+- a RAG pipeline (app/rag.py) first looks up what the shopkeeper should know: their own story, the town,
+  how the game works (backend/knowledge/*.md), and puts it in front of the model, so it answers from facts
+  instead of making things up.
+
+The answer comes back in a fixed shape:
     {"reply": "what the shopkeeper says", "offer": "item id to offer, or empty"}
 so the game can show a "Buy" button for the offered item. Prices always come from the game, never from the AI.
 
-Without Claude credentials (or when the daily limit is used up) shopkeepers still answer, with simple
-built-in lines, so the game never breaks.
-
-Credentials: set ANTHROPIC_API_KEY on the server (never in the game page: anyone could read it there).
+When Ollama isn't running, shopkeepers still answer with simple built-in lines, so the game never breaks.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import random
@@ -22,16 +23,19 @@ import time
 from collections import defaultdict, deque
 from typing import Literal
 
-import anthropic
 from pydantic import BaseModel, Field
+
+from .rag import Knowledge, Ollama, load_chunks
 
 log = logging.getLogger("shopkeeper")
 
-MODEL = os.environ.get("NEON_AI_MODEL", "claude-opus-5-5")
+OLLAMA_URL = os.environ.get("NEON_OLLAMA_URL", "http://localhost:11434")
+MODEL = os.environ.get("NEON_AI_MODEL", "qwen2.5:3b")  # the language model that writes the answers
+EMBED_MODEL = os.environ.get("NEON_EMBED_MODEL", "nomic-embed-text")  # the model for meaning search
 PER_MINUTE = int(os.environ.get("NEON_AI_PER_MINUTE", "8"))  # per player (by internet address)
 PER_DAY = int(os.environ.get("NEON_AI_PER_DAY", "150"))  # per player
-DAILY_LIMIT = int(os.environ.get("NEON_AI_DAILY_LIMIT", "2000"))  # for the whole server, to keep the bill small
-PAUSE_AFTER_ERROR = 60  # seconds to use built-in lines after the AI fails (e.g. no credentials)
+DAILY_LIMIT = int(os.environ.get("NEON_AI_DAILY_LIMIT", "2000"))  # for the whole server, so one computer is not swamped
+PAUSE_AFTER_ERROR = 30  # seconds to use built-in lines after the AI fails (e.g. Ollama not running)
 
 # ---------- what the game sends, and what we send back ----------
 
@@ -62,7 +66,8 @@ class TalkRequest(BaseModel):
 class TalkReply(BaseModel):
     reply: str
     offer: str | None = None
-    ai: bool  # True when Claude answered, False for a built-in line
+    ai: bool  # True when the AI answered, False for a built-in line
+    sources: list[str] = []  # the knowledge sections the answer was based on
 
 
 # ---------- each shop's shopkeeper has their own personality ----------
@@ -85,6 +90,8 @@ You work in the shop "{shop}".
 
 How to answer:
 - Stay in character. Answer in 1 to 3 short sentences (at most about 40 words), friendly and fun.
+- Use the facts in <town_knowledge> when they help (about you, the town and how things work there).
+  Don't make up facts about the town that aren't there.
 - Keep it suitable for all ages.
 - Answer in the language the customer writes in (if they mix Hindi and English, you can too).
 - You only sell the items listed in the shop details. Prices are fixed by the shop: never change them, never
@@ -120,9 +127,12 @@ def shop_details(req: TalkRequest) -> str:
     return "\n".join(lines)
 
 
-def conversation(req: TalkRequest) -> str:
-    """Everything the shopkeeper needs, in one message: the shop, the chat so far, and what was just said."""
-    parts = ["<shop>", shop_details(req), "</shop>"]
+def conversation(req: TalkRequest, facts: list[str] | None = None) -> str:
+    """Everything the shopkeeper needs, in one message: what they know, the shop, the chat so far, what was just said."""
+    parts = []
+    if facts:
+        parts += ["<town_knowledge>", *facts, "</town_knowledge>"]
+    parts += ["<shop>", shop_details(req), "</shop>"]
     if req.history:
         parts.append("<conversation_so_far>")
         parts += [f"{'Customer' if t.who == 'player' else 'You'}: {t.text}" for t in req.history]
@@ -150,7 +160,7 @@ def builtin_reply(req: TalkRequest) -> TalkReply:
     return TalkReply(reply=random.choice(GREETINGS), offer=None, ai=False)
 
 
-# ---------- limits, so nobody can run up a big bill ----------
+# ---------- limits, so nobody can keep the AI busy for everyone else ----------
 
 
 class Limits:
@@ -178,68 +188,70 @@ class Limits:
 
 
 limits = Limits()
-_client: anthropic.AsyncAnthropic | None = None
+_ollama: Ollama | None = None
+_knowledge: Knowledge | None = None
 _paused_until = 0.0
 
 
-def client() -> anthropic.AsyncAnthropic:
-    global _client
-    if _client is None:
-        _client = anthropic.AsyncAnthropic(max_retries=1, timeout=20.0)
-    return _client
+def ollama() -> Ollama:
+    global _ollama
+    if _ollama is None:
+        _ollama = Ollama(OLLAMA_URL, EMBED_MODEL)
+    return _ollama
 
 
-async def ask_claude(req: TalkRequest) -> TalkReply | None:
-    """Asks Claude for the shopkeeper's answer. None if it didn't work (the caller then uses a built-in line)."""
+async def knowledge() -> Knowledge:
+    """The town's knowledge, loaded once (with meaning search as soon as Ollama can embed it)."""
+    global _knowledge
+    if _knowledge is None:
+        _knowledge = Knowledge(load_chunks(), EMBED_MODEL)
+        log.info("Loaded %d knowledge sections", len(_knowledge.chunks))
+    if _knowledge.vectors is None:
+        await _knowledge.prepare(ollama())
+    return _knowledge
+
+
+async def warm_up() -> None:
+    """At server start: read the knowledge, embed it and load the model, so the first answer is quick."""
+    kb = await knowledge()
+    if kb.vectors is not None and await ollama().load(MODEL):
+        log.info("AI shopkeepers ready: %s with %d knowledge sections", MODEL, len(kb.chunks))
+    else:
+        log.warning("Ollama is not running: shopkeepers use built-in lines until it is (see README)")
+
+
+async def retrieve(req: TalkRequest) -> list[str]:
+    """The R in RAG: the knowledge sections that fit what the customer said (and this shop)."""
+    kb = await knowledge()
+    who = PERSONALITY.get(req.shop, "").split(",")[0]
+    # the question plus the last thing said, so "how much is it?" still knows what "it" is
+    recent = " ".join(t.text for t in req.history[-1:])
+    found = await kb.search(f"{req.message} {recent}", ollama() if kb.vectors else None, top=3)
+    own = [c for c in kb.chunks if req.shop in c.title or (who and c.title.startswith(who + " "))]
+    picked = own[:1] + [c for c in found if c not in own[:1]]
+    return [f"[{c.title}] {c.text}" for c in picked[:4]]
+
+
+async def ask_ai(req: TalkRequest) -> TalkReply | None:
+    """Looks up the facts, then asks the local model for the shopkeeper's answer. None if it didn't work."""
     global _paused_until
     persona = PERSONALITY.get(req.shop, "a friendly shopkeeper in a beach town.")
-    try:
-        response = await client().beta.messages.create(
-            model=MODEL,
-            max_tokens=2000,
-            system=SYSTEM.format(persona=persona, shop=req.shop),
-            messages=[{"role": "user", "content": conversation(req)}],
-            # chat doesn't need deep thinking: low effort answers faster and costs less
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
-            # if the model declines, Anthropic's servers retry on a recommended fallback model
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-        )
-    except anthropic.AuthenticationError:
-        log.warning("No valid Claude credentials: set ANTHROPIC_API_KEY. Using built-in shopkeeper lines.")
+    facts = await retrieve(req)
+    data = await ollama().chat(MODEL, SYSTEM.format(persona=persona, shop=req.shop), conversation(req, facts), SCHEMA)
+    if data is None:
         _paused_until = time.monotonic() + PAUSE_AFTER_ERROR
-        return None
-    except anthropic.RateLimitError:
-        _paused_until = time.monotonic() + 10
-        return None
-    except anthropic.APIStatusError as e:
-        log.warning("Claude API error %s: %s", e.status_code, e.message)
-        _paused_until = time.monotonic() + 10
-        return None
-    except (anthropic.APIConnectionError, anthropic.AnthropicError, TypeError) as e:
-        # TypeError: the SDK found no credentials at all
-        log.warning("Claude not reachable: %s", e)
-        _paused_until = time.monotonic() + PAUSE_AFTER_ERROR
-        return None
-
-    if response.stop_reason in ("refusal", "max_tokens"):
-        return None
-    text = next((b.text for b in response.content if b.type == "text"), "")
-    try:
-        data = json.loads(text)
-    except ValueError:
         return None
     reply = str(data.get("reply", "")).strip()[:300]
     offer = str(data.get("offer", "")).strip()
     if not reply:
         return None
     sold_here = {i.id for i in req.items if i.place == req.place}
-    return TalkReply(reply=reply, offer=offer if offer in sold_here else None, ai=True)
+    return TalkReply(reply=reply, offer=offer if offer in sold_here else None, ai=True, sources=[f.split("]")[0][1:] for f in facts])
 
 
 async def talk(req: TalkRequest, who: str) -> TalkReply:
     if time.monotonic() >= _paused_until and limits.allow(who):
-        answer = await ask_claude(req)
+        answer = await ask_ai(req)
         if answer:
             return answer
     return builtin_reply(req)

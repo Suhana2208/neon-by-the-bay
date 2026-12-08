@@ -1,7 +1,8 @@
 // Talking to the shopkeeper at the counter.
 //
-// You type anything; the shopkeeper answers. With our game server (and Claude set up on it) the answer
-// comes from AI, in character for each shop. Without it, the shopkeeper still answers with simple lines.
+// You type anything; the shopkeeper answers. With our game server (and Ollama running next to it) the answer
+// comes from a free local AI that first looks up the town's knowledge (RAG), in character for each shop.
+// Without it, the shopkeeper still answers with simple lines.
 // If they offer you something, a Buy button appears. Buying always goes through the game's normal shop,
 // so the price is the shop's price: the AI can't change it.
 
@@ -84,7 +85,7 @@ async function ask(ctx: TalkContext, message: string, history: Turn[]): Promise<
           player_name: ctx.playerName.slice(0, 14),
           cash: Math.max(0, Math.floor(ctx.cash)),
         }),
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(45000),
       });
       if (r.ok) {
         const d = await r.json();

@@ -9,6 +9,7 @@ Then open the game with  ?server=ws://localhost:8000  added to its link.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 
@@ -16,11 +17,19 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from .rooms import BadRoomName, RoomFull, Rooms
-from .shopkeeper import TalkReply, TalkRequest, talk
+from .shopkeeper import TalkReply, TalkRequest, talk, warm_up
 
 IDLE_TIMEOUT = 30  # seconds: a player who sends nothing this long is disconnected (the game sends every 2 s even when paused)
 
-app = FastAPI(title="Neon by the Bay server", version="1.1.0")
+@contextlib.asynccontextmanager
+async def lifespan(app: FastAPI):
+    # get the AI shopkeepers ready in the background; the server takes players straight away
+    task = asyncio.create_task(warm_up())
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="Neon by the Bay server", version="1.2.0", lifespan=lifespan)
 rooms = Rooms()
 
 # which websites may call this server from the browser (the online game, and the game while developing)
