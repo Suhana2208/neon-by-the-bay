@@ -71,3 +71,18 @@ button.link[hidden]{display:none}button.link{display:block;margin:8px auto 0;bac
 @media(max-width:600px) and (pointer:fine){.who{grid-template-columns:minmax(0,1fr)}#cash{font-size:32px}#stars{font-size:20px}#map{width:120px;height:120px}#job{top:auto;bottom:96px;font-size:13px}.keys{grid-template-columns:minmax(0,1fr)}}
 @media(pointer:coarse){#online{top:112px;right:max(12px,env(safe-area-inset-right))}#online div{display:none}html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#map{top:10px;bottom:auto;right:max(12px,env(safe-area-inset-right));width:96px;height:96px}#cash{font-size:30px}#stars{font-size:18px}#tl{top:8px;left:max(14px,env(safe-area-inset-left))}#job{top:10px;font-size:13px;padding:5px 14px;max-width:52%;overflow:hidden;text-overflow:ellipsis}#spd{bottom:104px;left:max(16px,env(safe-area-inset-left))}#spd .n{font-size:30px}#hint{bottom:14px;font-size:13px}#toast{font-size:19px}.ov{align-items:start;padding:10px}.keys,.note,.body>p:not(.lbl){display:none}.card{width:min(680px,100%)}.top{padding:10px 20px}.top h1{font-size:34px}.top svg{width:120px;height:70px}.body{padding:12px 20px 14px}.who{margin-bottom:12px}.who button{padding:8px 10px;font-size:12px}.who button b{font-size:20px}}
 @media(prefers-reduced-motion:reduce){#stars.blink b.on{animation:none}}
+
+/* talking to the shopkeeper */
+#talk{margin:12px 0 6px;padding-top:10px;border-top:1px dashed rgba(0,0,0,.18)}
+#talk[hidden]{display:none}
+#talkLog{display:flex;flex-direction:column;gap:5px;max-height:160px;overflow:auto;margin-bottom:8px;font-size:14px;line-height:1.35}
+#talkLog:empty{display:none}
+#talkLog div{max-width:88%;padding:6px 10px;border-radius:12px}
+#talkLog .me{align-self:flex-end;background:#ffe3c4}
+#talkLog .them{align-self:flex-start;background:#d9ecf2}
+#talkLog .them[title]::after{content:" ✨";font-size:11px}
+#talkForm{display:flex;gap:6px}
+#talkIn{flex:1;min-width:0;padding:9px 12px;border-radius:10px;border:2px solid rgba(0,0,0,.15);font:inherit;font-size:16px}
+#talkForm button,#talkLog .offer{border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer;background:#1fb5a8;color:#fff}
+#talkLog .offer{display:block;margin-top:6px;padding:6px 12px;font-size:13px}
+#talkForm button:disabled,#talkLog .offer:disabled{opacity:.5;cursor:default}

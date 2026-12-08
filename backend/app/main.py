@@ -10,26 +10,42 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 
 from .rooms import BadRoomName, RoomFull, Rooms
+from .shopkeeper import TalkReply, TalkRequest, talk
 
 IDLE_TIMEOUT = 30  # seconds: a player who sends nothing this long is disconnected (the game sends every 2 s even when paused)
 
-app = FastAPI(title="Neon by the Bay server", version="1.0.0")
+app = FastAPI(title="Neon by the Bay server", version="1.1.0")
 rooms = Rooms()
+
+# which websites may call this server from the browser (the online game, and the game while developing)
+ALLOWED_ORIGINS = os.environ.get(
+    "ALLOWED_ORIGINS", "https://suhana2208.github.io,http://localhost:5173,http://127.0.0.1:5173"
+).split(",")
+app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
 
 @app.get("/")
 def home() -> dict[str, str]:
-    return {"game": "Neon by the Bay", "multiplayer": "/ws/{room}", "health": "/health"}
+    return {"game": "Neon by the Bay", "multiplayer": "/ws/{room}", "shopkeeper": "POST /ai/shopkeeper", "health": "/health"}
 
 
 @app.get("/health")
 def health() -> dict[str, object]:
     """For the hosting service (and you) to check the server is alive."""
     return {"ok": True, **rooms.stats()}
+
+
+@app.post("/ai/shopkeeper")
+async def shopkeeper(req: TalkRequest, request: Request) -> TalkReply:
+    """The player says something to a shopkeeper; the shopkeeper answers (with AI when it's set up)."""
+    who = request.client.host if request.client else "unknown"
+    return await talk(req, who)
 
 
 @app.websocket("/ws/{room_name}")

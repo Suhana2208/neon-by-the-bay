@@ -91,3 +91,16 @@ export const STOCK: Record<ShopName, Stock> = {
   'Coral Books': { fix: '', counter: ['paper'], shelf: ['novel', 'comic'] },
   'Dock Armory': { fix: '', counter: ['pistol', 'shotgun', 'ammo', 'armour'] },
 };
+
+/** Who works behind each counter (the server gives each one their own personality). */
+export const SHOPKEEPERS: Record<ShopName, string> = {
+  'Bay Mart': 'Ravi',
+  'Sunset Café': 'Lucia',
+  'Palm Pharmacy': 'Dr. Okafor',
+  'Neon Arcade': 'Jay',
+  'Tide Records': 'Mo',
+  'Surf Shack': 'Kai',
+  'Taco Wave': 'Rosa',
+  'Coral Books': 'Mr. Finch',
+  'Dock Armory': 'Hank',
+};

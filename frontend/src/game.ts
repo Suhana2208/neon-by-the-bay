@@ -13,6 +13,7 @@ import { GUNS } from './data/guns';
 import { RANKS, rankOf, ACH } from './data/progress';
 import { LEVELS } from './data/missions';
 import { SHOPS, PLACE, ITEMS, STOCK } from './data/shops';
+import { setupShopTalk } from './shop/talk';
 
 export function startGame(){
 const S4=B-2.4;   // people walk a square loop around each block's sidewalk; this is one side of it
@@ -800,9 +801,12 @@ let cur=[],curAt='counter';
 function shopMenu(){$('shopName').textContent=P.inside.name;$('shopAt').textContent=PLACE[curAt];$('shopCash').textContent='$'+cash;const box=$('items');box.innerHTML='';
  cur.forEach((id,k)=>{const it=I[id],why=it.no&&it.no(),b=document.createElement('button');
   b.innerHTML=`<span><b>${k+1}. ${it.n}</b>${why||it.d}</span><span class="p">$${it.p}</span>`;b.disabled=cash<it.p||!!why;b.onclick=()=>buy(k);box.appendChild(b)})}
-function openShop(at){curAt=at;cur=STOCK[P.inside.name][at]||[];state='shop';$('shopm').hidden=false;shopMenu();
+function openShop(at){curAt=at;cur=STOCK[P.inside.name][at]||[];state='shop';$('shopm').hidden=false;shopMenu();shopTalk.open({shop:P.inside.name,place:at,playerName:myName(),cash});
  if(at==='counter')say(clerk,pick(['Hi! What can I get you?','Welcome in!','Hey there!']));const f=$('items').querySelector('button:not(:disabled)');if(f)f.focus()}
 function closeShop(){state='play';$('shopm').hidden=true}
+// talking to the shopkeeper (shop/talk.ts): buying what they offer goes through buy(), at the shop's own price
+const shopTalk=setupShopTalk({context:()=>P.inside&&STOCK[P.inside.name]?{shop:P.inside.name,place:curAt,playerName:myName(),cash}:null,
+ say:t=>say(clerk,t),buy:id=>{const k=cur.indexOf(id),c0=cash,why=I[id]&&I[id].no&&I[id].no();if(k<0)return false;if(why){toast(why);return false}buy(k);return cash<c0}});
 function buy(k){const id=cur[k];if(!id)return;const it=I[id];if(cash<it.p){toast('Not enough cash');return}if(it.no&&it.no())return;cash-=it.p;sfx.till();it.use();dress();
  say(clerk,pick(['Thanks!','Enjoy!','Come again!','Have a good one!']));toast(id==='vinyl'?`Records collected: ${P.vinyl}`:curAt==='counter'?`Bought: ${it.n}`:`Bought: ${it.n} (paid at the till)`);missionEvent('buy',id);addXP(5);if(!stats.shops.includes(P.inside.name)){stats.shops.push(P.inside.name);if(stats.shops.length>=5)unlock('shopper')}shopMenu()}
 
@@ -1330,7 +1334,7 @@ function botsTick(dt){if(!botsOn||state!=='play'){return}if(!bots.length)botsSpa
   if(b.fresh){const o=others.get(b.id);if(o){o.x=o.tx;o.z=o.tz}b.fresh=false}}}
 
 // while developing (npm run dev) the game's state can be looked at from the browser console as window.__g
-if(import.meta.env.DEV)window.__g={get P(){return P},others,bots,get net(){return net},get netState(){return netState},get state(){return state},get cash(){return cash},I,STOCK,LEVELS,sfx,A,buy,openShop,get cur(){return cur}};
+if(import.meta.env.DEV)window.__g={get P(){return P},others,bots,get net(){return net},get netState(){return netState},get state(){return state},get cash(){return cash},I,STOCK,LEVELS,sfx,A,buy,openShop,get cur(){return cur},doors,enter};
 // ---------- loop & input ----------
 let last=performance.now();
 function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(state==='play'){update(dt);audioTick()}view(state==='title'?dt*.2:dt);hud();draw();requestAnimationFrame(frame)}

@@ -7,7 +7,7 @@ It comes in two versions, kept together in this one project:
 |---|---|---|---|
 | **Browser game** (play from a link, multiplayer, bots) | In any web browser, nothing to install | TypeScript + three.js | [`frontend/`](frontend/) (the finished page is built into [`docs/index.html`](docs/index.html)) |
 | **Python game** (the learning course) | On your PC, in a window | Python + Ursina | [`python-game/`](python-game/) |
-| **Game server** (multiplayer now; logins, saves and AI next) | On your PC or online | Python + FastAPI | [`backend/`](backend/) |
+| **Game server** (multiplayer and AI shopkeepers; logins and saves next) | On your PC or online | Python + FastAPI | [`backend/`](backend/) |
 
 **Play online:** https://suhana2208.github.io/neon-by-the-bay/ (add `?room=anyword` to the link for a private town with your friends)
 
@@ -48,6 +48,7 @@ GitHub Pages shows at the link above.
 | `src/data/shops.ts` | The 9 shops, all 32 items with prices, and what each shop sells where |
 | `src/data/missions.ts` | The 3 levels and their missions |
 | `src/data/progress.ts` | Ranks and achievements |
+| `src/shop/talk.ts` | Talking to the shopkeeper at the counter (and the Buy button for what they offer) |
 | `src/style.css` | How the buttons, menus and HUD look |
 
 You need [Node.js](https://nodejs.org/) (version 20 or newer). In PowerShell:
@@ -85,7 +86,9 @@ and 10 times a second the server sends everyone one message with whoever moved. 
 |---|---|
 | `app/main.py` | The web server: `/ws/{room}` for players, `/health` to check it is alive |
 | `app/rooms.py` | The multiplayer rules: rooms, players, checking messages, sending updates |
+| `app/shopkeeper.py` | AI shopkeepers: each shop's person answers in character (with Claude), and can offer you an item |
 | `tests/test_multiplayer.py` | Automatic tests: pretend players join, move, chat and leave |
+| `tests/test_shopkeeper.py` | Automatic tests for the shopkeepers, with a pretend AI (no cost) |
 
 ### Run it on your computer
 
@@ -115,6 +118,25 @@ Run the tests:
 ```powershell
 .venv\Scripts\python -m pytest
 ```
+
+### AI shopkeepers
+
+At any shop counter, type anything to the shopkeeper (Ravi at Bay Mart, Lucia at Sunset Café, Kai at Surf Shack…).
+With Claude set up on the server they answer in character, in your language, and can offer you an item to buy
+(prices always come from the game). Without it, they answer with simple built-in lines.
+
+To switch the AI on, the server needs a Claude API key from [platform.claude.com](https://platform.claude.com)
+(it costs a little per message). Keep the key **only on the server**, never in the game page, where anyone could read it.
+On your computer, in PowerShell, before starting the server:
+
+```powershell
+$env:ANTHROPIC_API_KEY = "paste-your-key-here"
+```
+
+On Render, add it under the service's **Environment** as `ANTHROPIC_API_KEY`.
+Limits that keep the bill small (change them with environment variables): 8 messages a minute and 150 a day per
+player (`NEON_AI_PER_MINUTE`, `NEON_AI_PER_DAY`), and 2000 a day for the whole server (`NEON_AI_DAILY_LIMIT`).
+The model is `claude-opus-5-5` (`NEON_AI_MODEL` to change it, for example to the cheaper `claude-haiku-5-5`).
 
 ### Put it online (free, on Render)
 
