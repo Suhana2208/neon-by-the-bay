@@ -42,6 +42,8 @@ While somebody carries a package, everyone else is a bit faster. Wreck the carri
 Glowing blue balls on the roads hold superpowers: Invisible, Fly, Turbo, Shield and Shockwave. Drive over one to take it and press X to use it.
 Fly works on foot and in a car: hold Space to go higher.
 
-## Bumping and stealing from players
-A light bump slows another player down for a moment. A hard hit sends their car flying and wrecks it.
-Stand next to a player's slow car and press E to steal it. A Shield stops both.
+## Bumping, shooting and stealing from players
+Nobody can drive through another player, and traffic never drives through you. Every bump and every bullet costs health,
+shown as a green bar under each player's name. A hard hit sends the car flying with the driver still in it; it lands on its
+wheels and still drives. At zero health you are knocked out for four seconds, then you are back with full health.
+Stand next to a player's slow car and press E to steal it. A Shield stops bumps, bullets and stealing.

@@ -119,3 +119,5 @@ html.rot .handset{max-height:94%}
 #copBtn[aria-pressed=false]{border-color:#ff3b4e}#copBtn[aria-pressed=false]::after{content:'';position:absolute;left:3px;right:3px;top:50%;height:4px;margin-top:-2px;background:#ff3b4e;border-radius:2px;transform:rotate(-45deg)}
 @media(pointer:coarse){#copBtn{right:auto;left:calc(max(16px,env(safe-area-inset-left)) + 54px);bottom:104px}}
 @media(max-width:600px) and (pointer:fine){#copBtn{right:200px}}
+/* other players' health under their name */
+.tag::after{content:'';display:block;height:3px;margin:3px -3px 0;border-radius:2px;background:linear-gradient(90deg,#44e07e var(--hp,100%),rgba(255,255,255,.18) 0)}

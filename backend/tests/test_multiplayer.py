@@ -117,6 +117,6 @@ def test_empty_presence_is_not_sent_to_others():
 def test_battle_fields_reach_the_others():
     """Everything the delivery battle sends in one update must fit through the server's checks."""
     data = {k: 1 for k in ("x", "z", "h", "y", "t", "c", "lv", "rk", "w", "rn", "sc", "bt", "pk")}
-    data |= {"m": "car", "who": "leo", "n": "Suhana", "g": "abc123", "pw": "f", "gr": "10020000"}
+    data |= {"m": "car", "who": "leo", "n": "Suhana", "g": "abc123", "pw": "f", "gr": "10020000", "hp": 64}
     data |= {"e1": "7|wrk|*|abc123|motorbike|16777215", "e2": "8|ok|abc123|car|16777215|1", "say": {"s": "Hi", "at": 1}}
     assert clean_presence(json.dumps({"t": "p", "d": data})) == data

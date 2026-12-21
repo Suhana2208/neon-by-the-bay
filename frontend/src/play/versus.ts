@@ -87,48 +87,70 @@ export function setupVersus(G) {
     for (const o of [...others.values()]) if (o.bot && Math.hypot(o.x - p.x, o.z - p.z) < 25) botHit(o, 25);
   }
 
-  // ---------- bumping ----------
+  // ---------- bumping, shooting and getting knocked out ----------
+  // Nobody drives through anybody. A bump costs health; a hard hit sends the car flying (with the driver in it),
+  // and it still drives after landing. Health at zero: knocked out for a few seconds, then back with full health.
   const hardHit = (t) => (VT[t].heavy ? 26 : 15);
   /** Called for the car you drive. Gives back your new speed if you ran into another player, otherwise null. */
   function ram(c, v, ox, oz) {
     const imp = Math.abs(v), vt = VT[c.t];
     for (const o of others.values()) {
-      if (o.ghost || o.mode === 'in' || Math.abs((o.y || 0) - (P.alt || 0)) > 2.5) continue;
-      const car = o.mode === 'car', dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz);
-      if (d > (car ? (vt.r + VT[o.vt || 'car'].r) * 0.95 : vt.r + 0.5) || (dx * Math.sin(c.h) + dz * Math.cos(c.h)) * Math.sign(v || 1) < 0) continue;
-      if (!((o.hitT || 0) > G.clock)) {
-        if (imp < 5) { if (car) { c.x = ox; c.z = oz; return 0; } continue; }
-        o.hitT = G.clock + 1.4; o.hardT = 0;
+      if (o.ghost || o.mode === 'in' || !o.seen || Math.abs((o.y || 0) - (P.alt || 0)) > 2.5) continue;
+      const car = o.mode === 'car' && o.vt, d = Math.hypot(o.x - c.x, o.z - c.z);
+      if (d > (car ? (vt.r + VT[o.vt].r) * 0.95 : vt.r + 0.5) || d >= Math.hypot(o.x - ox, o.z - oz)) continue;   // driving away is always fine
+      if (imp >= 5 && !((o.hitT || 0) > G.clock)) {
+        o.hitT = G.clock + 1;
         const f = Math.min(70, imp * (vt.heavy ? 1.5 : 1));
         sfx.crash(Math.min(1, imp / 30)); fx.sparks((c.x + o.x) / 2, 0.7, (c.z + o.z) / 2, 18); G.shake(0.35);
+        c.hp = Math.max(1, c.hp - imp * 0.2);
         if (o.bot) botHit(o, f); else tell('hit', o.gid, f.toFixed(1));
-        if (!car || f >= hardHit(o.vt || 'car')) { o.hardT = G.clock + 1.4; return v * 0.65; }
       }
-      if ((o.hardT || 0) > G.clock || !car) continue;    // you are ploughing through
-      c.x = ox; c.z = oz; return v * -0.25;
+      c.x = ox; c.z = oz; return imp >= 5 ? v * -0.3 : 0;
     }
     return null;
   }
+  /** Your car flies through the air with you in it, spinning once, and lands on its wheels. */
+  function toss(c, o, f) {
+    const a = Math.atan2(c.x - o.tx, c.z - o.tz), sp = clamp(f * 0.45, 7, 16), vy = clamp(7 + f * 0.2, 9, 14), t = (2 * vy) / 20, turn = (Math.PI * 2) / t;
+    c.v *= 0.3; c.air = null; c.onRamp = null;
+    c.toss = { vx: Math.sin(a) * sp, vz: Math.cos(a) * sp, rx: 0, rz: 0, sx: Math.random() < 0.5 ? turn : 0, sz: 0, t: t + 1.5 };
+    if (!c.toss.sx) c.toss.sz = Math.random() < 0.5 ? turn : -turn;
+    P.vy = vy; P.alt = Math.max(P.alt || 0, 0.05); P.flyT = 0;
+  }
+  function knockout(o) { if (P.koT > 0) return; if (lose()) tell('pkg', o.gid); tell('ko', o.gid); if (power) stopPower(); G.ko(o.name); sendSoon = true; }
+  const canHurt = (o, r) => G.state !== 'title' && !P.inside && !(P.koT > 0) && near(o, r);
+  function shielded(o) { if (power !== 's') return false; toast(`Your shield stopped ${o.name}!`); sfx.click(); return true; }
   function gotHit(o, f, wave) {
-    if (G.state === 'title' || P.inside || G.clock < safeT || !near(o, wave ? 30 : 18)) return;
-    if (power === 's') { toast(`Your shield stopped ${o.name}!`); sfx.click(); safeT = G.clock + 0.8; return; }
+    if (!canHurt(o, wave ? 30 : 18) || G.clock < safeT) return;
+    if (shielded(o)) { safeT = G.clock + 0.8; return; }
     const c = P.mode === 'car' ? P.car : null;
-    if (c ? f >= hardHit(c.t) : f > 12) {
-      safeT = G.clock + 5;
-      if (lose()) tell('pkg', o.gid);
-      if (c) {
-        const t = c.t, col = c.col ?? 0xffffff;
-        G.exitCar(); G.launch(c, { x: o.tx, z: o.tz, h: o.th }, clamp(f, 16, 34), true);
-        tell('wrk', '*', o.gid, t, col); banner('WRECKED!');
-      } else banner('OUCH!');
-      toast(`${o.name} ${c ? 'wrecked your car' : 'knocked you over'}! Get even`);
-      P.slowT = 2; G.hurt(c ? 12 : 18);
+    safeT = G.clock + 0.8; sfx.crash(Math.min(1, f / 30)); G.shake(0.35); G.ouch();
+    if (c) {
+      c.hp -= f * 1.3;
+      if (f >= hardHit(c.t)) { safeT = G.clock + 2.5; if (lose()) tell('pkg', o.gid); toss(c, o, f); banner('SENT FLYING!'); toast(`${o.name} sent you flying! Your car still works`); }
+      else { P.slowT = 2.5; c.v *= 0.4; const a = Math.atan2(c.x - o.tx, c.z - o.tz), x = c.x + Math.sin(a) * 0.8, z = c.z + Math.cos(a) * 0.8; if (!G.hit(x, z, VT[c.t].r)) { c.x = x; c.z = z; } toast(`${o.name} bumped you: slower for a moment`); }
+      if (c.hp <= 0) { c.hp = 1; knockout(o); }
     } else {
-      safeT = G.clock + 0.8; P.slowT = 2.5; sfx.crash(0.5); G.shake(0.3); toast(`${o.name} bumped you: slower for a moment`);
-      if (c) { c.v *= 0.4; const a = Math.atan2(c.x - o.tx, c.z - o.tz), x = c.x + Math.sin(a) * 0.8, z = c.z + Math.cos(a) * 0.8; if (!G.hit(x, z, VT[c.t].r)) { c.x = x; c.z = z; } }
+      P.hp -= f * 2.2;
+      if (f > 12) { banner('OUCH!'); P.slowT = 2; if (lose()) tell('pkg', o.gid); const a = Math.atan2(P.x - o.tx, P.z - o.tz), x = P.x + Math.sin(a) * 2, z = P.z + Math.cos(a) * 2; if (!G.hit(x, z, 0.4)) { P.x = x; P.z = z; } }
+      else { P.slowT = 2.5; toast(`${o.name} bumped you`); }
+      if (P.hp <= 0) { P.hp = 0; knockout(o); }
     }
   }
-  function takedown(name) { G.cash += 100; G.addXP(30); stats.take = (stats.take || 0) + 1; G.unlock('takedown'); toast(`You wrecked ${name}! +$100`); G.EX.style('Takedown', 400, 2); }
+  /** Bullets that hit another player: added up and sent a few times a second. */
+  const shots = new Map(); let shotT = 0;
+  function shot(o, n) {
+    if (o.bot) { o.hp = (o.hp ?? 100) - n * 0.5; if (o.hp <= 0) botDown(o); else if (Math.random() < 0.3) G.say(o.veh || o.m, pick(['Hey!', 'Ow!', 'Stop it!'])); return; }
+    if (o.gid) shots.set(o.gid, (shots.get(o.gid) || 0) + n);
+  }
+  function gotShot(o, n) {
+    if (!canHurt(o, 70)) return;
+    if (shielded(o)) return;
+    const c = P.mode === 'car' ? P.car : null; G.ouch();
+    if (c) { c.hp -= n * 0.5; if (c.hp <= 0) { c.hp = 1; knockout(o); } }
+    else { P.hp -= n * 0.45; if (P.hp <= 0) { P.hp = 0; knockout(o); } }
+  }
+  function takedown(name) { G.cash += 100; G.addXP(30); stats.take = (stats.take || 0) + 1; G.unlock('takedown'); toast(`You knocked out ${name}! +$100`); G.EX.style('Takedown', 400, 2); }
   /** Another player's car flying off, as seen from here. */
   function showWreck(o, t, col) {
     if (cars.length > 70 || !near(o, 250)) return;
@@ -136,9 +158,15 @@ export function setupVersus(G) {
     G.launch(c, near(o, 12) ? { x: p.x, z: p.z, h: P.car ? P.car.h : P.h } : { x: o.x - Math.sin(o.h), z: o.z - Math.cos(o.h), h: o.h }, 24, true);
   }
   function botHit(o, f) {
+    const b = G.bots.find((q) => q.id === o.id); if (!b) return;
+    o.hp = (o.hp ?? 100) - f * (o.mode === 'car' ? 1.3 : 2.2);
+    if (o.mode === 'car' && f >= hardHit(o.vt || 'car')) { showWreck(o, b.ride, b.col); botDown(o, true); return; }   // their car flies off and lands where anybody can take it
+    if (o.hp <= 0) botDown(o); else G.say(o.veh || o.m, pick(['Hey!', 'Watch it!', 'Ouch!']));
+  }
+  function botDown(o, flown) {
     const b = G.bots.find((q) => q.id === o.id), s = botS.get(o.id); if (!b) return;
-    if (o.mode !== 'car' || f < hardHit(o.vt || 'car')) { G.say(o.veh || o.m, pick(['Hey!', 'Watch it!', 'Ouch!'])); return; }
-    showWreck(o, b.ride, b.col); takedown(b.name);
+    if (!flown && o.mode === 'car') showWreck(o, b.ride, b.col);
+    o.hp = 100; takedown(b.name);
     if (s && s.carry) { s.carry = false; s.t = rnd(15, 30); if (!carry && playing()) take(b.name); }
     G.botReset(b);
   }
@@ -167,6 +195,8 @@ export function setupVersus(G) {
     const [, type, to, a, b, c] = str.split('|');
     if (to !== '*' && to !== gid) return;
     if (type === 'hit') gotHit(o, clamp(+a || 0, 0, 70));
+    else if (type === 'sh') gotShot(o, clamp(+a || 0, 0, 200));
+    else if (type === 'ko') { if ((o.koT || 0) > G.clock) return; o.koT = G.clock + 3; takedown(o.name); }
     else if (type === 'wave') gotHit(o, 25, true);
     else if (type === 'pkg') { if (!carry && playing() && near(o, 60)) take(o.name); }
     else if (type === 'wrk') {
@@ -191,6 +221,7 @@ export function setupVersus(G) {
     if (o.bot) return;
     const ok = typeof q.g === 'string' && /^\w{6}$/.test(q.g); o.gid = ok ? q.g : null; if (!ok) return;
     o.rn = +q.rn || 0; o.sc = clamp(Math.floor(+q.sc) || 0, 0, 99); o.bt = !!q.bt; o.gr = typeof q.gr === 'string' && /^[0-9a-z]{1,8}$/.test(q.gr) ? q.gr : '';
+    o.hp = q.hp === undefined ? 100 : clamp(Math.round(+q.hp) || 0, 0, 100);
     const had = o.carry; o.carry = !!q.pk; o.pw = POWERS[q.pw] ? q.pw : ''; o.ghost = o.pw === 'g';
     if (o.carry && !had && o.evs && playing()) toast(`${o.name} has a package! Everyone else is a bit faster: catch them`);
     const first = !o.evs; o.evs = o.evs || {};
@@ -248,6 +279,19 @@ export function setupVersus(G) {
     // on foot you can shove people by running into them
     if (P.mode === 'foot' && free && alt < 1 && G.clock > shoveT && (G.keys.ShiftLeft || G.keys.ShiftRight) && G.keys.KeyW)
       for (const o of others.values()) if (o.mode === 'foot' && !o.ghost && Math.hypot(o.x - P.x, o.z - P.z) < 1.1) { shoveT = G.clock + 1.5; sfx.crash(0.2); if (o.bot) botHit(o, 8); else tell('hit', o.gid, 8); break; }
+    if ((shotT -= dt) <= 0 && shots.size) { shotT = 0.25; for (const [g, n] of shots) tell('sh', g, Math.round(n)); shots.clear(); }
+    for (const b of others.values()) if (b.bot && (b.hp ?? 100) < 100) b.hp = Math.min(100, b.hp + dt * 6);
+    if (P.mode === 'foot' && !P.inside && !P.roof && alt < 1)
+      for (const o of others.values()) {
+        if (o.ghost || o.mode === 'in' || !o.seen || (o.y || 0) > 1.5) continue;
+        let nx = P.x, nz = P.z;
+        if (o.mode === 'car' && o.vt) {
+          const s = Math.sin(o.h), k = Math.cos(o.h), dx = P.x - o.x, dz = P.z - o.z, a = dx * s + dz * k, b = dx * k - dz * s, L = VT[o.vt].len + 0.45, W = VT[o.vt].wid + 0.45;
+          if (Math.abs(a) >= L || Math.abs(b) >= W) continue;
+          if (W - Math.abs(b) < L - Math.abs(a)) { const m = Math.sign(b || 1) * (W - Math.abs(b)); nx += k * m; nz -= s * m; } else { const m = Math.sign(a || 1) * (L - Math.abs(a)); nx += s * m; nz += k * m; }
+        } else { const dx = P.x - o.x, dz = P.z - o.z, d = Math.hypot(dx, dz); if (d >= 0.8 || d < 1e-3) continue; nx += (dx / d) * (0.8 - d); nz += (dz / d) * (0.8 - d); }
+        if (!G.hit(nx, nz, 0.4)) { P.x = nx; P.z = nz; }
+      }
     if (power && (powerT -= dt) <= 0) { toast(`${POWERS[power].name} is over`); stopPower(); }
     const body = P.car ? P.car.m : P.m; ghostLook(power === 'g' ? body : null);
     bubble.visible = power === 's' && !P.inside; if (bubble.visible) { bubble.position.copy(body.position); bubble.position.y += 0.9; bubble.scale.setScalar(P.car ? VT[P.car.t].len + 0.7 : 1.3); }
@@ -260,7 +304,7 @@ export function setupVersus(G) {
 
   const someoneCarries = () => [...others.values()].some((o) => (o.bot ? (botS.get(o.id) || {}).carry && !rivals().length : o.carry && o.bt));
   return {
-    gid, tick, peer, ram, steal, victim, usePower, board, lose: () => { lose(); if (power) stopPower(); },
+    gid, tick, peer, ram, shot, steal, victim, usePower, board, lose: () => { lose(); if (power) stopPower(); },
     get on() { return isOn(); }, get carry() { return carry; }, get over() { return over; }, get score() { return score; }, get held() { return held; }, set held(v) { held = v; }, get power() { return power; }, get taken() { return taken; }, placeNow: (s) => placeOf(round, s, taken[s]),
     /** how much faster or slower you are right now */
     speed: () => (P.slowT > 0 ? 0.5 : 1) * (power === 't' ? 1.45 : 1) * (playing() && !carry && someoneCarries() ? 1.1 : 1),
@@ -275,7 +319,7 @@ export function setupVersus(G) {
     clock: () => (over ? 'Results' : clk(left())),
     dots(dot) { if (!isOn() || G.EX.active) { /* only powers */ } else if (carry) dot(goal.position.x, goal.position.z, 9, '#2fe6d3'); else for (const m of packM) if (m.visible) dot(m.position.x, m.position.z, 9, '#ffa02f'); for (const o of orbs) dot(o.position.x, o.position.z, 4, '#5fd3ff'); },
     /** what we tell the others about ourselves */
-    data: () => ({ g: gid, rn: round, sc: score, bt: isOn() ? 1 : 0, pk: carry ? 1 : 0, pw: power || '', gr: taken.map((n) => Math.min(35, n).toString(36)).join(''), ...evs }),
+    data: () => ({ hp: P.koT > 0 ? 0 : clamp(Math.round(P.mode === 'car' && P.car ? (P.car.hp / VT[P.car.t].hp) * 100 : P.hp), 0, 100), g: gid, rn: round, sc: score, bt: isOn() ? 1 : 0, pk: carry ? 1 : 0, pw: power || '', gr: taken.map((n) => Math.min(35, n).toString(36)).join(''), ...evs }),
     get urgent() { const s = sendSoon; sendSoon = false; return s; },
   };
 }

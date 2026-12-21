@@ -36,7 +36,7 @@ export const ACH = {
   owner: 'Keys please: buy a car',
   boss: 'Boss: own a business',
   champ: 'Bay champion: win a delivery battle',
-  takedown: 'Takedown: wreck another player',
+  takedown: 'Takedown: knock out another player',
   thief: 'Sticky fingers: steal a ride from another player',
   heist: 'Jackpot: crack an armoured van',
   hero: 'Hero: catch a bag thief',

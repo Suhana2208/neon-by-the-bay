@@ -99,12 +99,14 @@ void main(){vec2 st=(sun-vUv)/28.*.9,uv=vUv+st*ign(gl_FragCoord.xy);float s=0.,w
 
   const final = mat({
     t: { value: main.texture }, tAO: { value: aoA.texture }, tS: { value: ssr.texture }, tB: { value: bA.texture }, tW: { value: wA.texture }, tR: { value: rays.texture },
-    aoK: { value: 0 }, ssrK: { value: 0 }, rayK: { value: 0 }, sunC: { value: new THREE.Color() }, bloom: { value: 0.3 }, speed: { value: 0 }, expo: { value: 1 }, time: { value: 0 }, night: { value: 0 }, asp: { value: 1 },
+    aoK: { value: 0 }, ssrK: { value: 0 }, rayK: { value: 0 }, sunC: { value: new THREE.Color() }, bloom: { value: 0.3 }, speed: { value: 0 }, px: { value: new THREE.Vector2() }, expo: { value: 1 }, time: { value: 0 }, night: { value: 0 }, asp: { value: 1 },
   }, `uniform sampler2D t,tAO,tS,tB,tW,tR;uniform float aoK,ssrK,rayK,bloom,speed,expo,time,night,asp;uniform vec3 sunC;varying vec2 vUv;
 vec3 fit(vec3 v){return(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081);}
 vec3 aces(vec3 c){c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c;return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*fit(c),0.,1.);}
 float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+uniform vec2 px;
 void main(){vec2 q=vUv-.5;vec3 c=texture2D(t,vUv).rgb;
+ {vec3 n=texture2D(t,vUv+vec2(px.x,0.)).rgb+texture2D(t,vUv-vec2(px.x,0.)).rgb+texture2D(t,vUv+vec2(0.,px.y)).rgb+texture2D(t,vUv-vec2(0.,px.y)).rgb;c=max(c+(c-n*.25)*.32,c*.6);}   // a little sharpening: crisp edges like a real lens
  if(speed>.02){vec2 st=-q*speed*.024*smoothstep(.12,.62,length(q*vec2(1.,.85)));vec2 u=vUv+st*(ign(gl_FragCoord.xy)-.5);float n=1.;for(int i=1;i<6;i++){c+=texture2D(t,u+st*float(i)).rgb;n+=1.;}c/=n;}   // the edges streak past at speed
  if(aoK>0.){float ao=texture2D(tAO,vUv).r;ao=mix(1.,ao,aoK);c*=mix(vec3(ao),vec3(1.),clamp(dot(c,vec3(.25))-.35,0.,.6));}
  if(ssrK>0.){vec4 s=texture2D(tS,vUv);c=mix(c,s.rgb,clamp(s.a,0.,1.));}
@@ -113,7 +115,7 @@ void main(){vec2 q=vUv-.5;vec3 c=texture2D(t,vUv).rgb;
  c=aces(c*expo/.6);
  float l=dot(c,vec3(.2126,.7152,.0722));
  c+=(vec3(1.02,1.,.965)-1.)*l*(1.-night)+vec3(-.012,-.002,.018)*(1.-l)*l*4.*.6;     // warm highlights, slightly cool shadows
- c=mix(vec3(l),c,1.04);c=mix(c,c*c*(3.-2.*c),.16);
+ c=mix(vec3(l),c,1.1);c=mix(c,c*c*(3.-2.*c),.24);
  c*=1.-dot(q,q)*.55;
  c=mix(12.92*c,1.055*pow(max(c,vec3(.0031308)),vec3(1./2.4))-.055,step(.0031308,c));
  c+=(ign(gl_FragCoord.xy+fract(time)*61.)-.5)*(.012+.012*night);                       // a little film grain (also hides colour bands in the sky)
@@ -134,7 +136,7 @@ void main(){vec2 q=vUv-.5;vec3 c=texture2D(t,vUv).rgb;
     aoA.setSize(...half); aoB.setSize(...half); ssr.setSize(...half);
     bA.setSize(...q); bB.setSize(...q); rays.setSize(...q);
     wA.setSize(...e); wB.setSize(...e);
-    dU.res.value.set(...half);
+    dU.res.value.set(...half); final.uniforms.px.value.set(1 / w, 1 / h);
   }
   function blurPair(a: THREE.WebGLRenderTarget, b: THREE.WebGLRenderTarget, times: number) {
     for (let k = 0; k < times; k++) {

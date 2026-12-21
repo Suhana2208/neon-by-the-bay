@@ -153,7 +153,7 @@ const asphaltT=tex(512,512,g=>{g.fillStyle='#4a4a4b';g.fillRect(0,0,512,512);
  g.strokeStyle='rgba(18,18,20,.4)';g.lineWidth=.8;for(let k=0;k<5;k++){let x=rnd(0,512),y=rnd(0,512);g.beginPath();g.moveTo(x,y);for(let s=0;s<14;s++){x+=rnd(-14,14);y+=rnd(-14,14);g.lineTo(x,y)}g.stroke()}});
 const asphaltN=nmap(256,256,g=>{g.fillStyle=grey(128);g.fillRect(0,0,256,256);for(let k=0;k<9000;k++){g.fillStyle=grey(rnd(60,200));g.fillRect(rnd(0,256),rnd(0,256),1.5,1.5)}},1.2);
 const roadRep=(W+R)/10;
-plane(-R/2,W+R/2,-R/2,W+R/2,0,groundLook(new THREE.MeshStandardMaterial({map:rep(asphaltT,roadRep,roadRep),normalMap:rep(asphaltN,roadRep,roadRep),roughness:.9}),.5));
+plane(-R/2,W+R/2,-R/2,W+R/2,0,groundLook(new THREE.MeshStandardMaterial({map:rep(asphaltT,roadRep,roadRep),normalMap:rep(asphaltN,roadRep,roadRep),roughness:.9}),.5,true));
 const sandT=tex(256,256,g=>{g.fillStyle='#dcc08c';g.fillRect(0,0,256,256);for(let k=0;k<12000;k++){g.fillStyle=pick(['#cdb07a','#e6cf9f','#c2a36d','#efdcb2'])
  g.fillRect(rnd(0,256),rnd(0,256),1.3,1.3)}});
 plane(W+R/2,W+110,-900,W+900,.01,new THREE.MeshStandardMaterial({map:rep(sandT,13,180),normalMap:rep(nmap(128,128,g=>{for(let k=0;k<5000;k++){g.fillStyle=grey(rnd(70,190));g.fillRect(rnd(0,128),rnd(0,128),2,2)}},1),8,180),roughness:1}));
@@ -634,6 +634,7 @@ function altTick(dt){if(P.inside||P.roof||!(P.alt>0||P.flyT>0)){P.alt=0;return}
 function hit(x,z,r,noPosts){if(x<-R/2+r||x>W+66||z<-R/2+r||z>W+R/2-r)return true;for(const s of solids)if(x>s.x0-r&&x<s.x1+r&&z>s.z0-r&&z<s.z1+r)return true;return!noPosts&&hitPost(x,z,r)}
 // is (x,z) inside a car's body? (a box 4.4 m long and 2 m wide, turned the way the car points)
 function inCar(x,z,r){for(const c of cars){if(c===P.car)continue;const dx=x-c.x,dz=z-c.z,s=Math.sin(c.h),k=Math.cos(c.h);const T=VT[c.t];if(Math.abs(dx*s+dz*k)<T.len+r&&Math.abs(dx*k-dz*s)<T.wid+r)return true}return false}
+const far2d=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
 function spot(){const k=Math.floor(rnd(0,N+1)),s=Math.floor(rnd(0,N)),o=s*C+rnd(R/2+4,C-R/2-4),side=pick([-5.8,5.8]);
  return rand()<.5?{x:k*C+side,z:o,h:0}:{x:o,z:k*C+side,h:Math.PI/2}}
 const cars=[];
@@ -876,7 +877,8 @@ function flyTick(c,dt){const f=c.fly,ox=c.x,oz=c.z;f.vy-=22*dt;c.x+=f.vx*dt;c.z+
  const floor=onWalk(c.x,c.z)?.3:0;
  if(c.y<=floor&&f.vy<0){c.y=floor;
   if(f.vy<-5){f.vy*=-.35;f.vx*=.6;f.vz*=.6;f.sx*=.5;f.sz*=.5;sfx.crash(.5)}                // bounce
-  else{c.fly=null;const up=Math.cos(c.rx)*Math.cos(c.rz)>0;c.rx=up?0:Math.PI;c.rz=0;c.y=floor+(up?0:1.6);c.kind=c.was;wreck(c)}}   // lands on its wheels or on its roof
+  else{c.fly=null;const keep=c.was!=='police'&&c.hp>0,up=keep||Math.cos(c.rx)*Math.cos(c.rz)>0;c.rx=up?0:Math.PI;c.rz=0;c.y=floor+(up?0:1.6);c.kind=c.was;
+   if(keep){c.kind='parked';c.v=0;c.hp=Math.max(c.hp,VT[c.t].hp*.35);c.m.position.set(c.x,floor,c.z);c.m.rotation.set(0,c.h,0);return}wreck(c)}}   // lands on its wheels and still drives (police cars break)
  c.m.position.set(c.x,c.y,c.z);c.m.rotation.set(c.rx,c.h,c.rz)}
 // doors: E near a shop door takes you inside; E by the EXIT brings you back out
 let snap=false;const fadeEl=$('fade');
@@ -954,7 +956,10 @@ function chooseDir(c,greedy){const opts=[0,1,2,3].filter(d=>(greedy||d!==(c.dir+
 function road(c,dt,speed,greedy){const[tx,tz]=lanePt(c.ni,c.nj,c.dir),dx=tx-c.x,dz=tz-c.z;
  if(dx*dx+dz*dz<4){c.dir=chooseDir(c,greedy);c.ni+=DX[c.dir];c.nj+=DZ[c.dir];return}
  c.v+=(speed-c.v)*Math.min(1,dt*2);c.h=turn(c.h,Math.atan2(dx,dz),Math.min(1,dt*6));c.x+=Math.sin(c.h)*c.v*dt;c.z+=Math.cos(c.h)*c.v*dt}
-function blocked(c){const fx=Math.sin(c.h),fz=Math.cos(c.h),list=[ppos(),...cars];
+// the other players (and you) as solid things on the road
+const people=()=>{const L=[];if(!(P.alt>2)&&!P.roof)L.push({x:ppos().x,z:ppos().z,r:P.inside?0:P.mode==='car'?VT[P.car.t].wid+.4:.5});for(const o of others.values())if(o.seen&&o.mode!=='in'&&!o.ghost&&!((o.y||0)>2))L.push({x:o.x,z:o.z,r:o.mode==='car'&&o.vt?VT[o.vt].wid+.4:.5});return L};
+function touches(c,x,z,list){const s=Math.sin(c.h),k=Math.cos(c.h),T=VT[c.t];for(const q of list){if(!q.r)continue;const dx=q.x-x,dz=q.z-z;if(Math.abs(dx*s+dz*k)<T.len+q.r&&Math.abs(dx*k-dz*s)<T.wid+q.r)return true}return false}
+function blocked(c){const fx=Math.sin(c.h),fz=Math.cos(c.h),list=[ppos(),...cars,...people()];
  for(const o of list){if(o===c)continue;const dx=o.x-c.x,dz=o.z-c.z,a=dx*fx+dz*fz;if(a>0&&a<8&&Math.abs(dx*fz-dz*fx)<2)return true}return false}
 
 // ---------- progress: XP and ranks, achievements, seashells to find, stunt ramps, a daily bonus, and saving ----------
@@ -1064,13 +1069,14 @@ function reload(){if(state!=='play'||!P.gun||P.reloadT>0)return;const g=P.guns[P
 // everyone and everything a bullet can hit
 function targets(){const T=[];for(const p of peds)if(p.st!=='down'&&p.st!=='in')T.push({o:p,k:'ped',x:p.x,z:p.z,y:1.2});
  for(const f of officers)if(f.st!=='down')T.push({o:f,k:'cop',x:f.x,z:f.z,y:1.2});
- for(const c of cars)if(c.kind!=='wreck'&&c!==P.car)T.push({o:c,k:'car',x:c.x,z:c.z,y:.8});return T}
+ for(const c of cars)if(c.kind!=='wreck'&&c!==P.car)T.push({o:c,k:'car',x:c.x,z:c.z,y:.8});
+ for(const o of others.values())if(o.seen&&o.mode!=='in'&&!o.ghost&&!(o.hp===0))T.push({o,k:'peer',car:o.mode==='car',x:o.x,z:o.z,y:(o.y||0)+(o.mode==='car'?.8:1.2)});return T}
 // a wall that stops bullets; standing on a roof, the building under you is not in the way
 const wallAt=(x,z)=>hit(x,z,0)&&!(P.roof&&x>P.roof.b.x0-.5&&x<P.roof.b.x1+.5&&z>P.roof.b.z0-.5&&z<P.roof.b.z1+.5);
 function los(x0,z0,x1,z1){const n=Math.ceil(Math.hypot(x1-x0,z1-z0)/1.2);for(let i=1;i<n;i++){const t=i/n;if(wallAt(x0+(x1-x0)*t,z0+(z1-z0)*t))return false}return true}   // nothing solid in between?
 // auto-aim: the target closest to where you are facing (people first, then cars)
 function aimAt(range){let best=null,bs=1e9;for(const t of targets()){const dx=t.x-P.x,dz=t.z-P.z,d=Math.hypot(dx,dz);if(d>range||d<.4)continue;
- const a=ang(Math.atan2(dx,dz),P.h);if(a>.35)continue;const s=a*30+d*.4+(t.k==='car'?6:t.k==='cop'?-2:0);if(s<bs&&los(P.x,P.z,t.x,t.z)){bs=s;best=t}}return best}
+ const a=ang(Math.atan2(dx,dz),P.h);if(a>.35)continue;const s=a*30+d*.4+(t.k==='car'?6:t.k==='cop'||t.k==='peer'?-2:0);if(s<bs&&los(P.x,P.z,t.x,t.z)){bs=s;best=t}}return best}
 let shotAt=-9,shotX=0,shotZ=0,hurtA=0;
 function fire(){const id=P.gun,G=GUNS[id],g=P.guns[id];if(P.reloadT>0||P.fireT>0)return;
  if(!g.mag){if(g.ammo)reload();else{sfx.click();P.fireT=.35;toast('Out of ammo. Find another gun or buy ammo at a shop')}return}
@@ -1079,7 +1085,7 @@ function fire(){const id=P.gun,G=GUNS[id],g=P.guns[id];if(P.reloadT>0||P.fireT>0
  const gy=P.roof?P.y:onWalk(P.x,P.z)?.3:0,ox=P.x+Math.sin(P.h)*.75+Math.cos(P.h)*.25,oz=P.z+Math.cos(P.h)*.75-Math.sin(P.h)*.25,oy=gy+1.4;flash(ox,oy,oz);
  const hits=new Map();
  for(let k=0;k<G.pellets;k++){const a=P.h+rnd(-G.spread,G.spread);let end=G.range,ht=null;
-  if(t){const d=Math.hypot(t.x-P.x,t.z-P.z);if(Math.sin(ang(a,Math.atan2(t.x-P.x,t.z-P.z)))*d<(t.k==='car'?1.5:.55)){ht=t;end=d}}
+  if(t){const d=Math.hypot(t.x-P.x,t.z-P.z);if(Math.sin(ang(a,Math.atan2(t.x-P.x,t.z-P.z)))*d<(t.k==='car'||t.car?1.5:.55)){ht=t;end=d}}
   if(!ht)for(let s=1;s<G.range;s++)if(wallAt(P.x+Math.sin(a)*s,P.z+Math.cos(a)*s)){end=s;break}   // bullets stop at walls
   const ex=P.x+Math.sin(a)*end,ez=P.z+Math.cos(a)*end;tracer(ox,oy,oz,ex,ht?(onWalk(ex,ez)?.3:0)+ht.y:oy-.2,ez);
   if(ht)hits.set(ht,(hits.get(ht)||0)+G.dmg)}
@@ -1090,13 +1096,17 @@ function heat(n,min=0){if(!copsOn)return;const w=wanted;if(wcool<=0){wcool=1.5;w
 function knockDown(p,t=15){p.st='down';p.timer=t;p.hp=60;p.m.userData.aim=false;p.m.rotation.x=-Math.PI/2;p.m.position.y=(onWalk(p.x,p.z)?.3:0)+.12}
 function scare(p,x,z){p.st='flee';p.timer=rnd(3,5);p.fh=Math.atan2(p.x-x,p.z-z);if(rand()<.25)say(p.m,pick(['Aaah!','Help!','Run!','Call the cops!']))}
 function damage(t,n){const o=t.o;
+ if(t.k==='peer'){VS.shot(o,n);return}
  if(t.k==='car'){if(o.kind==='police')heat(1,2);o.hp-=n*.5;if(o.kind==='traffic')o.v=0;if(o.hp<=0)wreck(o);return}
  if(t.k==='cop'){o.hp-=n;heat(1,2);if(o.hp<=0){downOfficer(o);toast('Officer down! The police are furious')}else if(rand()<.5)say(o.m,pick(['Officer hit!','Shots fired!','Need backup!']));return}
  o.hp=(o.hp??60)-n;heat(1);if(o.hp<=0){knockDown(o);say(o.m,'Ugh…')}else{say(o.m,pick(['Ow!','Aah!','Stop!']));scare(o,P.x,P.z)}}
 function hurtPlayer(n){if(P.mode==='car'){P.car.hp-=n*.8;shake=Math.min(.3,shake+.1);if(P.car.hp<=0)wreck(P.car);return}
  const a=Math.min(P.armor,n*.7);P.armor-=a;P.hp-=n-a;hurtA=.9;sfx.hurt();if(P.hp<=0)wasted()}
+function ko(by){if(P.koT>0)return;P.koT=4;P.flyT=0;P.slowT=0;banner('KNOCKED OUT');sfx.bust();toast(`${by} knocked you out! Back in 4 seconds`);hurtA=1;if(P.car){P.car.hp=Math.max(1,P.car.hp);P.car.burn=2.5}}
+function revive(){P.koT=0;P.hp=100;if(P.car)P.car.hp=Math.max(P.car.hp,VT[P.car.t].hp*.6);banner('BACK IN THE GAME');sfx.coin();toast('Full health again. Get them back!')}
+function ouch(){hurtA=.9;sfx.hurt()}
 function wasted(){banner('WASTED');sfx.bust();speak('Wasted');const fee=Math.min(cash,200);cash-=fee;toast(fee?`Hospital bill: −$${fee}. You dropped your guns.`:'Patched up for free. You dropped your guns.');
- if(P.mode==='car')exitCar();loseGuns();wanted=0;evade=0;bustT=0;clearCops();EX.end('');VS.lose();P.hp=100;P.armor=P.who==='sam'?50:0;Object.assign(P,{x:START.x,z:START.z,h:START.h,roof:null,y:0,alt:0,vy:0,flyT:0,slowT:0});fade()}
+ if(P.mode==='car')exitCar();loseGuns();wanted=0;evade=0;bustT=0;clearCops();EX.end('');VS.lose();P.hp=100;P.koT=0;P.armor=P.who==='sam'?50:0;Object.assign(P,{x:START.x,z:START.z,h:START.h,roof:null,y:0,alt:0,vy:0,flyT:0,slowT:0});fade()}
 // ---- police officers on foot: they jump out of police cars ----
 const officers=[];
 function makeOfficer(x,z){const fem=rand()<.3,m=pedMesh(0x1d2c4d,fem?'female':'male',{pant:0x161a2b,uniform:true,skirt:false,long:false,beard:false});
@@ -1144,7 +1154,7 @@ const EX=setupExtras({P,stats,cars,peds,scene,fx:fxp,toast,banner,sfx,speak,say,
 // ---------- playing against each other: delivery battle, superpowers, bumping, stealing cars. See play/versus.ts ----------
 const others=new Map();   // the other players (and bots) in town
 const VS=setupVersus({THREE,tex,P,stats,cars,scene,fx:fxp,toast,banner,sfx,speak,say,unlock,farFrom,marker,makeCar,removeCar,enterCar,exitCar,launch,hit,ppos,addXP,keys,
- get others(){return others},get bots(){return bots},get EX(){return EX},myName:()=>myName(),hurt:n=>hurtPlayer(n),shake:v=>{shake=Math.max(shake,v)},
+ get others(){return others},get bots(){return bots},get EX(){return EX},myName:()=>myName(),hurt:n=>hurtPlayer(n),ko,ouch,shake:v=>{shake=Math.max(shake,v)},
  botReset(b,walk){b.ride='foot';b.modeT=rnd(12,25);if(walk)[b.x,b.z]=botPt(b.i,b.j,b.d,b.off());else botPlace(b);if(!walk)b.fresh=true},
  get cash(){return cash},set cash(v){cash=v},get clock(){return clock},get state(){return state},
  hideMission(){mPick.visible=mDrop.visible=false},showMission(){EX.showMission()}});
@@ -1157,17 +1167,18 @@ function weatherTick(dt){if((wxT-=dt)<=0){if(rainTo){rainTo=0;wxT=rnd(150,280)}e
 // ---------- update ----------
 function update(dt){
  clock+=dt;wcool-=dt;bubTick(dt);combatTick(dt);if(P.boost>0)P.boost-=dt;if(P.ice>0&&(P.ice-=dt)<=0)dress();dayT=(dayT+dt/480)%1;
- const fw=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),tr=(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);lookTick(dt,fw);
+ let fw=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),tr=(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);
+ if(P.koT>0){fw=tr=0;if((P.koT-=dt)<=0)revive()}lookTick(dt,fw);
  altTick(dt);
  if(P.mode==='foot'){if(!P.roof&&!P.alt)P.y=0;const air=P.alt>1,RB=P.roof&&P.roof.b,H=RB?(x,z,r)=>x<RB.x0+r||x>RB.x1-r||z<RB.z0+r||z>RB.z1-r:P.inside?hitIn:air?(x,z,r)=>hitAt(x,z,r,P.alt):(x,z,r)=>hit(x,z,r)||!inCar(P.x,P.z,r)&&inCar(x,z,r),run=keys.ShiftLeft||keys.ShiftRight;P.h+=tr*2.8*dt;
   const sp=fw*(fw<0?3:P.flyT>0?17:run?11*(P.boost>0?P.boostK:1):6)*(P.inside?1:VS.speed()),nx=P.x+Math.sin(P.h)*sp*dt,nz=P.z+Math.cos(P.h)*sp*dt;   // jog 6 m/s, hold Shift to sprint 11 m/s
   let bp=null;if(!H(nx,P.z,.4)&&(air||!(bp=body(nx,P.z))))P.x=nx;if(!H(P.x,nz,.4)){const b2=!air&&body(P.x,nz);if(!b2)P.z=nz;else bp=b2}
   if(bp&&sp)bump(bp);                                    // you can't walk through people any more
   const r=animate(P.m,Math.abs(sp),dt);
-  P.m.position.set(P.x,(P.roof?P.y:P.alt>.3?P.alt:!P.inside&&onWalk(P.x,P.z)?.3:0)+(sp?Math.abs(Math.sin(P.m.userData.ph))*(.03+r*.06):0),P.z);P.m.rotation.set(P.flyT>0&&sp>0?1.05:sp>0?.04+r*.2:0,P.h,0)}
+  P.m.position.set(P.x,(P.roof?P.y:P.alt>.3?P.alt:!P.inside&&onWalk(P.x,P.z)?.3:0)+(sp?Math.abs(Math.sin(P.m.userData.ph))*(.03+r*.06):0),P.z);P.m.rotation.set(P.flyT>0&&sp>0?1.05:sp>0?.04+r*.2:0,P.h,0);if(P.koT>0){P.m.rotation.x=-Math.PI/2;P.m.position.y+=.12}}
  else if(P.car.air)airTick(P.car,dt);
  else{const c=P.car,vt=VT[c.t],tn=EX.tune(),wetR=U.wet.value/tn.grip;let v=c.v;const sky=P.alt>1,HB=keys.Space&&!sky&&!(P.flyT>0),pace=VS.speed();
-  const nos=c.nosOn=(keys.ShiftLeft||keys.ShiftRight)&&!vt.pedal&&P.nos>1&&fw>0&&!EX.frozen;if(nos)P.nos=Math.max(0,P.nos-26*dt/tn.nos);
+  const nos=c.nosOn=(keys.ShiftLeft||keys.ShiftRight)&&!vt.pedal&&P.nos>1&&fw>0&&!EX.frozen&&!(P.koT>0);if(P.koT>0)v-=v*Math.min(1,dt*3);if(nos)P.nos=Math.max(0,P.nos-26*dt/tn.nos);
   const top=vt.max*tn.max*pace*(nos?1.28:1)*(P.boost>0&&vt.pedal?1.3:1),acc=vt.acc*tn.acc*(nos?2:1),brake=35*(1-wetR*.25);
   c.braking=fw<0&&v>1||!!HB&&Math.abs(v)>2;
   if(EX.frozen)v=0;else if(fw>0)v+=(v<0?35:acc*Math.max(.12,1-(v/top)**2*.8))*dt;else if(fw<0)v-=(v>0?brake:vt.acc*.75)*dt;else v-=v*Math.min(1,.5*dt);   // the faster you go, the harder it is to go faster
@@ -1177,6 +1188,7 @@ function update(dt){
   // drifting: with the handbrake on in a corner the back steps out, so the car points further into the bend than it travels
   const want=vt.two?0:(HB&&v>9?tr*.62:tr*wetR*.16*clamp((v-14)/20,0,1));c.slip+=(want-c.slip)*Math.min(1,dt*(HB?3.4:2.5*tn.grip));
   const mh=c.h-c.slip,ox=c.x,oz=c.z;c.x+=Math.sin(mh)*v*dt;c.z+=Math.cos(mh)*v*dt;
+  if(c.toss){const T=c.toss;v-=v*Math.min(1,dt*2);c.x+=T.vx*dt;c.z+=T.vz*dt;T.rx+=T.sx*dt;T.rz+=T.sz*dt;if(!(P.alt>0)||(T.t-=dt)<0){c.toss=null;shake=.5;sfx.crash(.6);fxp.sparks(c.x,.4,c.z,14)}}   // flung by another player: you fly with it and drive on when you land
   {const sk=!vt.two&&!c.onRamp&&!sky?Math.max(Math.abs(c.slip)*1.5-.12,c.braking&&v>12&&!HB?.22:0,fw>0&&v>0&&v<5?.12:0)*(1-U.wet.value*.8):0,gy=onWalk(c.x,c.z)?.3:0,s=Math.sin(c.h),k=Math.cos(c.h),bz=c.t==='bus'?-3.6:c.t==='truck'?-2.6:-1.38,bxx=vt.wid*.84;
    A.skidV=Math.abs(v)>4?clamp(sk*1.6,0,1):0;for(const e of[-1,1]){const x=c.x+s*bz+k*bxx*e,z=c.z+k*bz-s*bxx*e;fxp.skid('p'+e,x,gy,z,Math.abs(v)>1?sk:0);if(sk>.14&&Math.abs(v)>4&&rand()<dt*40)fxp.smoke(x,gy,z,Math.min(1,sk*2));else if(Math.abs(v)>9&&c.x>W+R/2&&rand()<dt*25)fxp.dust(x,0,z)}
    if(nos)for(const e of[-.5,.5])fxp.nitro(c.x+s*-(vt.len+.12)+k*e*vt.wid,gy+.3,c.z+k*-(vt.len+.12)-s*e*vt.wid,-s*4+s*v*.9,-k*4+k*v*.9)}
@@ -1202,7 +1214,8 @@ function update(dt){
   if(c.burn>0&&(c.burn-=dt)>0&&rand()<dt*22){fxp.fire(c.x+rnd(-.8,.8),1+rnd(0,.5),c.z+rnd(-.8,.8));if(rand()<.4)fxp.smoke(c.x,1.6,c.z,.9)}
   if(c.fly){flyTick(c,dt);continue}
   if(c.kind==='wreck'&&c!==P.car&&(c.gone-=dt)<=0&&Math.hypot(c.x-pp.x,c.z-pp.z)>40){removeCar(c);continue}   // the tow truck came
-  if(c.kind==='traffic'){c.ghost-=dt;if(c.ghost<=0&&blocked(c)){c.v=Math.max(0,c.v-30*dt);c.wait+=dt;if(c.wait>2.5){c.ghost=1.5;c.wait=0}}else{c.wait=0;road(c,dt,VT[c.t].ai,false)}}
+  if(c.kind==='traffic'){const ox=c.x,oz=c.z;c.ghost-=dt;if(c.ghost<=0&&blocked(c)){c.v=Math.max(0,c.v-30*dt);c.wait+=dt;if(c.wait>2.5){c.ghost=1.5;c.wait=0}}else{c.wait=0;road(c,dt,VT[c.t].ai,false)}
+   if((c.x!==ox||c.z!==oz)&&far2d(c,pp)<900){const L=people();if(touches(c,c.x,c.z,L)&&!touches(c,ox,oz,L)){c.x=ox;c.z=oz;c.v=0}}}   // may slip past other cars when stuck, but never through a person
   else if(c.kind==='police'&&c.stay>0){c.stay-=dt;c.v=0;c.lights.forEach((l,k)=>l.visible=((clock*7|0)+k)%2===0)}   // stopped to let officers out
   else if(c.kind==='police'){const ox=c.x,oz=c.z,d=Math.hypot(pp.x-c.x,pp.z-c.z),sp=Math.min(36,20+wanted*3.5);c.cool-=dt;
    if(!c.dropped&&d<24&&!P.inside&&officers.length<Math.min(6,wanted*2)){c.dropped=true;c.stay=3;c.v=0;for(const s of[1,-1]){const f=makeOfficer(c.x+Math.cos(c.h)*1.8*s,c.z-Math.sin(c.h)*1.8*s);if(s>0)say(f.m,pick(['Freeze!','Hands up!','Police! Drop it!']))}}
@@ -1219,7 +1232,7 @@ function update(dt){
    if(c.kind!=='wreck'&&!c.fly&&far2<10000){const pv=c._v??c.v,ph=c._h??c.h,dv=(c.v-pv)/Math.max(dt,.004),dh=Math.atan2(Math.sin(c.h-ph),Math.cos(c.h-ph))/Math.max(dt,.004),k=Math.min(1,dt*6),wh=c.m.userData.wheels;c._v=c.v;c._h=c.h;
     // the body leans back when speeding up, dives when braking and rolls in corners; wheels turn and steer
     c.pt+=(clamp(-dv*.0022,-.04,.045)-(c.onRamp?.245:0)-c.pt)*k;c.rl+=(clamp(dh*c.v*.0021,-.05,.05)-c.rl)*k;
-    if(!VT[c.t].two&&!(c===P.car&&c.air)){c.m.rotation.x=c.pt;c.m.rotation.z=c.rl}
+    if(!VT[c.t].two&&!(c===P.car&&c.air)){c.m.rotation.x=c.pt+(c.toss?c.toss.rx:0);c.m.rotation.z=c.rl+(c.toss?c.toss.rz:0)}
     if(wh){wh.spin=(wh.spin+c.v*dt/.35)%6.2832;const st=c===P.car?tr*.5*(1-clamp(Math.abs(c.v)/70,0,.7))-c.slip*.8:clamp(dh*.35,-.5,.5);wh.steer+=(st-wh.steer)*Math.min(1,dt*9)}
     const tl=c.m.userData.tail;if(tl){const b=c===P.car?c.braking:dv<-5||c.v<.4&&c.kind!=='parked';tl.material=b&&c.kind!=='parked'?brakeM:tailM}}}
   if(c.rider&&c.rider.visible){seatRider(c.rider,c,0);if(VT[c.t].pedal)ridePose(c.rider,clock*c.v*1.1,true)}}
@@ -1269,15 +1282,15 @@ function update(dt){
 const cDay=new THREE.Color(0xffd9b3),cSet=new THREE.Color(0xff8a6b),cNight=new THREE.Color(0x141a2c),tmp=new THREE.Color();
 const camT=new THREE.Vector3(),look=new THREE.Vector3();
 // [overhead, horizon, sunlight] colours for day, sunset and night
-const skyC=[[0x3f7fc6,0xc2d5e4,0xfff0da],[0x33508c,0xf2a070,0xffa566],[0x050914,0x131a2e,0x9fb2ff]].map(r=>r.map(h=>new THREE.Color(h))),sunDir=new THREE.Vector3(),cA=new THREE.Color(),cB=new THREE.Color(),cW=new THREE.Color(1,1,1),lx=new THREE.Vector3(),ly=new THREE.Vector3();
+const skyC=[[0x2a68bd,0xb7cfe6,0xfff0da],[0x33508c,0xf2a070,0xffa566],[0x050914,0x131a2e,0x9fb2ff]].map(r=>r.map(h=>new THREE.Color(h))),sunDir=new THREE.Vector3(),cA=new THREE.Color(),cB=new THREE.Color(),cW=new THREE.Color(1,1,1),lx=new THREE.Vector3(),ly=new THREE.Vector3();
 const mix3=(k,out,n)=>n<.5?out.copy(skyC[0][k]).lerp(skyC[1][k],n*2):out.copy(skyC[1][k]).lerp(skyC[2][k],(n-.5)*2);
 function skyTick(n,dt){mix3(0,skyU.top.value,n);mix3(1,skyU.hor.value,n);mix3(2,cA,n);bolt=Math.max(0,bolt-dt*3.5);{const g=skyU.hor.value,l=(g.r+g.g+g.b)/3;cB.setRGB(l*.62,l*.67,l*.74);g.lerp(cB,rain*.85);skyU.top.value.lerp(cB,rain*.8)}   // rain clouds take the colour out of the sky
  skyU.cover.value=rain;scene.fog.color.copy(skyU.hor.value);scene.fog.near=170-rain*130;scene.fog.far=640-rain*330;
  const night=clamp((n-.55)*3,0,1);sunDir.set(.55,Math.max(.1,.95-Math.min(n,.6)*1.4)*(1-night)+.6*night,.35).normalize();skyU.sunD.value.copy(sunDir);   // the sun sinks; at night the light is the moon
  skyU.night.value=night;skyU.sunC.value.copy(cA).multiplyScalar(1-night);skyU.time.value+=dt;skyU.cloud.value.copy(skyU.hor.value).lerp(cW,.6*(1-night)).multiplyScalar(1-night*.8);
- sun.color.copy(cA);sun.intensity=(2.6-1.5*Math.min(1,n*1.6))*(1-night)+.35*night;sun.intensity*=1-rain*.82;hemi.color.copy(skyU.top.value).lerp(cB.setRGB(1,.93,.84),.8*(1-night)+.4*night);hemi.intensity=.62-.42*night;   // light bounced off sunny walls warms the shade
+ sun.color.copy(cA);sun.intensity=(2.95-1.85*Math.min(1,n*1.6))*(1-night)+.35*night;sun.intensity*=1-rain*.82;hemi.color.copy(skyU.top.value).lerp(cB.setRGB(1,.93,.84),.8*(1-night)+.4*night);hemi.intensity=.52-.32*night;   // light bounced off sunny walls warms the shade
  
- PS.exposure=(.96-.06*night)*(P.inside?.6:1)+bolt*.9*(P.inside?0:1);U.night.value=clamp((n-.35)*2.2,0,1);U.day.value=Math.max(0,1-n*1.5)*(1-rain*.45);U.time.value+=dt;
+ PS.exposure=(.92-.02*night)*(P.inside?.6:1)+bolt*.9*(P.inside?0:1);U.night.value=clamp((n-.35)*2.2,0,1);U.day.value=Math.max(0,1-n*1.5)*(1-rain*.45);U.time.value+=dt;
  Object.assign(PS,{wet:U.wet.value,night,indoors:!!P.inside,time:skyU.time.value});PS.sunDir.copy(sunDir);PS.sunCol.copy(cA);if(Math.abs(rain-envRain)>.2){envRain=rain;envDirty=true}updateEnv(Math.round(n*25)/25)}
 let envRain=0;
 // your own headlights really light up the road at night
@@ -1381,7 +1394,7 @@ let listT=0;function netHud(){if(!net&&!bots.length&&!netState)return;const box=
  if(clock-listT>1||clock<listT){listT=clock;const bt=VS.board();box.firstChild.textContent=bt?`Delivery Battle · ${VS.clock()}`+(net&&real?` · ${real+1} players`:''):(netState||(net?(real?`Online now: ${real+1} players`:'Online: just you. Share the link to play together!'):'Offline'))+(bots.length?` · ${bots.length} bots (B hides)`:'');
  const ul=box.lastChild;ul.textContent='';if(bt)for(const[k,q]of bt.slice(0,8).entries()){const li=document.createElement('div');li.textContent=`${k+1}. ${q.name}${q.carry?' 📦':''}  ${q.sc}`;if(q.me)li.className='me';ul.appendChild(li)}else for(const o of[{name:myName()+' (you)',lv:Math.min(level+1,9),rk:RANKS[rankOf(xp)][1]},...L]){const li=document.createElement('div');li.textContent=`${o.name} · L${o.lv} · ${o.rk}`;ul.appendChild(li)}}
  for(const o of L){const v=o.veh||o.m;bv.set(o.x,(o.y||0)+(o.veh?(VT[o.vt].two?2.3:o.vt==='car'?2.2:3.6):2.4),o.z);const far=bv.distanceTo(camera.position)>90;bv.project(camera);const off=far||bv.z>1||!v.visible||o.ghost||P.inside;
-  o.tag.style.display=off?'none':'';if(!off){o.tag.style.left=(bv.x+1)/2*VW+'px';o.tag.style.top=(1-bv.y)/2*VH+'px'}}}
+  o.tag.style.display=off?'none':'';o.tag.style.setProperty('--hp',(o.hp??100)+'%');if(!off){o.tag.style.left=(bv.x+1)/2*VW+'px';o.tag.style.top=(1-bv.y)/2*VH+'px'}}}
 function netDots(){for(const o of others.values())if(o.mode!=='in'&&!o.ghost)dot(o.x,o.z,VS.carries(o)?7:o.bot?4:5,VS.carries(o)?'#ffa02f':o.bot?'#c9b6e8':'#9b5de5')}
 // On claude.ai the page's own "room" links players. Everywhere else (GitHub Pages, a file on your computer) players meet
 // through a free public message server (MQTT): each player posts where they are to neon-by-the-bay/v1/<room>/<their id>,

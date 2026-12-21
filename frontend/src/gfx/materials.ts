@@ -31,19 +31,28 @@ function world(sh: any, extra = ''): void {
   Object.assign(sh.uniforms, { uWet: U.wet, uNight: U.night, uDay: U.day, uTime: U.time });
 }
 
+/** Asphalt that has been driven on: darker, smoother tyre tracks in every lane, a few cracks and patched squares, fine grit. */
+const ROAD = `
+ {vec2 q=mod(vWp.xz+27.,54.)-27.;float onX=step(abs(q.x),6.6),onZ=step(abs(q.y),6.6),across=onX*(1.-onZ)>.5?abs(q.x):onZ*(1.-onX)>.5?abs(q.y):99.;
+  float tr=exp(-pow(abs(across-2.55)*2.6,2.))+exp(-pow(abs(across-4.25)*2.6,2.));tr*=.75+.5*nbN(vWp.xz*.08);
+  float ck=(1.-smoothstep(0.,.035,abs(nbN(vWp.xz*.35)-.5)))*smoothstep(.55,.75,nbN(vWp.xz*.05+7.));
+  vec2 pc=floor(vWp.xz/3.3);float pt=step(.93,nbH(pc))*step(.35,nbN(vWp.xz*.03));
+  float gr=nbH(floor(vWp.xz*38.));
+  diffuseColor.rgb*=(1.-tr*.16)*(1.-ck*.45)*(1.+pt*(-.22))*(.94+gr*.12);nbR=.7-tr*.22+ck*.1;}`;
 /** Roads and pavements: big soft stains so the texture never looks like repeating tiles; rain darkens them and fills puddles. */
-export function groundLook<T extends THREE.MeshStandardMaterial>(m: T, stain = 0.35): T {
+export function groundLook<T extends THREE.MeshStandardMaterial>(m: T, stain = 0.35, road = false): T {
   m.onBeforeCompile = (sh) => {
     world(sh);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
  float nbA=nbN(vWp.xz*.045)*.6+nbN(vWp.xz*.19)*.4,nbB=nbN(vWp.xz*1.3);diffuseColor.rgb*=1.+(nbA-.5)*${stain.toFixed(2)}+(nbB-.5)*${(stain * 0.35).toFixed(2)};
+ float nbR=.7;${road ? ROAD : ''}
  float nbP=smoothstep(.42,.62,nbN(vWp.xz*.16)*.7+nbN(vWp.xz*.5)*.3)*uWet;diffuseColor.rgb*=1.-uWet*.42-nbP*.2;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,mix(.42,.06,nbP),uWet);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor*nbR/.7,mix(.42,.06,nbP),uWet);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=normalize(mix(normal,geometryNormal,nbP*.92));')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*nbLamp(vWp);');
   };
-  m.customProgramCacheKey = () => 'ground' + stain;
+  m.customProgramCacheKey = () => 'ground' + stain + road;
   return m;
 }
 
