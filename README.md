@@ -50,6 +50,7 @@ GitHub Pages shows at the link above.
 | `src/data/progress.ts` | Ranks and achievements |
 | `src/data/extras.ts` | Cars for sale, upgrades, businesses, daily challenges (change the prices here) |
 | `src/play/extras.ts` | The phone (Tab): street races, taxi, garage, businesses, combos, nitro, daily challenges, street events |
+| `src/play/versus.ts` | Playing against each other: delivery battle, superpowers, bumping, stealing cars |
 | `src/gfx/post.ts` | The camera look: soft contact shadows, reflections on wet roads, sun rays, glow, motion blur, film colours |
 | `src/gfx/materials.ts` | Real-looking rooms behind windows, wet roads, street-lamp light, cloth |
 | `src/gfx/cars.ts` | Car bodies made with maths: saloon, hatchback, 4x4, sports car |

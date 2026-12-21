@@ -32,3 +32,16 @@ Sometimes a thief snatches a bag. Catch the thief on foot and you get a reward.
 
 ## Rain
 Sometimes a rain shower rolls in. The roads get wet, shiny and slippery, so brake early.
+
+## Delivery battle
+When other players are online, a delivery battle runs all the time: whoever delivers the most packages in four and a half minutes wins
+a thousand dollars. You can also start one against the bots from the Jobs page of the phone. Orange lights are packages, the blue light is the drop.
+While somebody carries a package, everyone else is a bit faster. Wreck the carrier or steal their ride and the package is yours.
+
+## Superpowers
+Glowing blue balls on the roads hold superpowers: Invisible, Fly, Turbo, Shield and Shockwave. Drive over one to take it and press X to use it.
+Fly works on foot and in a car: hold Space to go higher.
+
+## Bumping and stealing from players
+A light bump slows another player down for a moment. A hard hit sends their car flying and wrecks it.
+Stand next to a player's slow car and press E to steal it. A Shield stops both.

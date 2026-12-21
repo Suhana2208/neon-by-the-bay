@@ -267,6 +267,7 @@ export function setupExtras(G) {
     for (const id in TABS) { const b = document.createElement('button'); b.textContent = TABS[id]; b.setAttribute('aria-pressed', String(id === tab)); b.onclick = () => { tab = id; draw(); }; tabs.append(b); }
     const go = (f) => () => { closePhone(); f(); };
     if (tab === 'jobs') {
+      box.append(row('Delivery battle', G.VS.on ? `Running: you delivered ${G.VS.score}. Most packages in 4½ minutes wins $1,000` : 'Most packages wins, against everyone online (or the bots). Superpowers, bumping and car stealing allowed', G.VS.on ? 'Leave' : 'Join', go(() => { if (active) end(''); G.VS.toggle(); }), false));
       if (active) box.append(row(active.kind === 'race' ? 'Street race running' : 'Taxi shift running', 'Stop it and go back to your missions', 'Stop', go(() => end('Stopped.'))));
       else box.append(
         row('Street race', `Entry ${money(100 + 50 * Math.min(6, S.wins))}, prize ${money((100 + 50 * Math.min(6, S.wins)) * 4 + 150)}. Three rivals. Won so far: ${S.wins}`, 'Race', go(startRace)),
@@ -309,6 +310,7 @@ export function setupExtras(G) {
   }
 
   return {
+    showMission: () => { if (!active) G.showMission(); },
     S, combo, today, get active() { return active; }, get frozen() { return !!active && active.kind === 'race' && active.wait > 0; },
     did, crash, style, startRace, startTaxi, end, openPhone, closePhone,
     /** how the car you drive is tuned */

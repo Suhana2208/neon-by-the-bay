@@ -109,3 +109,8 @@ html.rot .handset{max-height:94%}
 @media(pointer:coarse){#phoneBtn{right:auto;left:max(16px,env(safe-area-inset-left));bottom:104px}}
 @media(max-width:600px) and (pointer:fine){#phoneBtn{right:148px}}
 @media(max-width:700px){#toast{white-space:normal;width:88vw;text-align:center;font-size:19px}#banner{font-size:clamp(44px,13vw,80px);width:96vw;text-align:center}#event{top:176px;font-size:12px}#combo,#event:not([hidden])~#combo{top:206px}}
+/* superpower button and battle scoreboard */
+#power{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:3;border:2px solid #7fdcff;border-radius:12px;background:rgba(14,40,70,.85);color:#fff;font:700 16px Rubik,sans-serif;padding:9px 16px;cursor:pointer;white-space:nowrap}#power[hidden]{display:none}#power.on{background:#1769aa}
+#online .me{color:var(--sun);font-weight:700}
+@media(pointer:coarse){#power{left:max(12px,env(safe-area-inset-left));top:132px;bottom:auto;transform:none}}
+@media(max-width:1000px) and (pointer:fine){#online{top:78px}}
