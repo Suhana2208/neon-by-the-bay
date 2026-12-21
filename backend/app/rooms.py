@@ -25,7 +25,7 @@ from typing import Any, Awaitable, Callable
 
 TICK = 0.1  # seconds between updates sent to players (10 per second)
 MAX_MESSAGE = 2000  # bytes: a presence message is normally about 200
-MAX_KEYS = 24  # a presence has about 13 fields
+MAX_KEYS = 32  # a presence has about 25 fields (position, battle, race, gun, chat)
 MAX_PLAYERS_PER_ROOM = 60
 MAX_ROOMS = 500
 RATE_PER_SECOND = 30  # a player may send this many messages a second (the game sends 10)

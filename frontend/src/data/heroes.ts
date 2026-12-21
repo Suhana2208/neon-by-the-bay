@@ -20,7 +20,7 @@ export interface Hero {
 }
 
 export const HEROES: Record<HeroId, Hero> = {
-  maya: { name: 'Maya Reyes', gender: 'female', shirt: 0xff6b5b, look: { skin: 0xc68642, hair: 0x1b1b1b, pant: 0x33415c, skirt: false, long: true } },
-  leo: { name: 'Leo Brooks', gender: 'male', shirt: 0x1fb5a8, look: { skin: 0xe0ac69, hair: 0x3b2416, pant: 0x2b2d42, beard: false } },
-  sam: { name: 'Sam Cruz', gender: 'male', shirt: 0x1d2c4d, look: { skin: 0x8d5524, hair: 0x1b1b1b, pant: 0x161a2b, beard: false, uniform: true } },
+  maya: { name: 'Maya Reyes', gender: 'female', shirt: 0xe4604f, look: { skin: 0xa86f4c, hair: 0x1b1b1b, pant: 0x33415c, skirt: false, long: true } },
+  leo: { name: 'Leo Brooks', gender: 'male', shirt: 0x1fb5a8, look: { skin: 0xd6a07f, hair: 0x3b2416, pant: 0x2b2d42, beard: false } },
+  sam: { name: 'Sam Cruz', gender: 'male', shirt: 0x1d2c4d, look: { skin: 0x7a4e36, hair: 0x1b1b1b, pant: 0x161a2b, beard: false, uniform: true } },
 };

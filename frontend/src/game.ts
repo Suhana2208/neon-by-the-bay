@@ -222,13 +222,13 @@ function batcher(){const L=new Map();return{
  flush(cast,par=scene){for(const[m,b]of L)for(const q in b){const o=new THREE.Mesh(mergeG(b[q]),m);o.castShadow=cast;o.receiveShadow=true;par.add(o)}L.clear()}}}
 // like mergeG, but every part keeps its own colour (stored per corner, a "vertex colour")
 function mergeC(gs){gs.forEach(withIndex);let nv=0,ni=0;for(const g of gs){nv+=g.attributes.position.count;ni+=g.index.count}
- const pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),uv=new Float32Array(nv*2),col=new Float32Array(nv*3),idx=new Uint32Array(ni);let v=0,k=0;
+ const pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),uv=new Float32Array(nv*2),col=new Float32Array(nv*3),idx=new Uint32Array(ni),fabs=gs.some(g=>g.userData.fab!==undefined)?new Float32Array(nv):null;let v=0,k=0;
  for(const g of gs){const n=g.attributes.position.count;pos.set(g.attributes.position.array,v*3);nor.set(g.attributes.normal.array,v*3);
-  if(g.attributes.uv)uv.set(g.attributes.uv.array,v*2);if(g.attributes.color)col.set(g.attributes.color.array,v*3);else col.fill(1,v*3,(v+n)*3);
+  if(fabs)fabs.fill(g.userData.fab??1,v,v+n);if(g.attributes.uv)uv.set(g.attributes.uv.array,v*2);if(g.attributes.color)col.set(g.attributes.color.array,v*3);else col.fill(1,v*3,(v+n)*3);
   const I=g.index.array;for(let q=0;q<I.length;q++)idx[k+q]=I[q]+v;k+=I.length;v+=n;g.dispose()}
  const M=new THREE.BufferGeometry();M.setAttribute('position',new THREE.BufferAttribute(pos,3));M.setAttribute('normal',new THREE.BufferAttribute(nor,3));
- M.setAttribute('uv',new THREE.BufferAttribute(uv,2));M.setAttribute('color',new THREE.BufferAttribute(col,3));M.setIndex(new THREE.BufferAttribute(idx,1));M.computeBoundingSphere();return M}
-const tint=(g,hex)=>{const c=new THREE.Color(hex),n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++){a[i*3]=c.r;a[i*3+1]=c.g;a[i*3+2]=c.b}g.setAttribute('color',new THREE.BufferAttribute(a,3));return g};
+ M.setAttribute('uv',new THREE.BufferAttribute(uv,2));M.setAttribute('color',new THREE.BufferAttribute(col,3));M.setIndex(new THREE.BufferAttribute(idx,1));if(fabs)M.setAttribute('fab',new THREE.BufferAttribute(fabs,1));M.computeBoundingSphere();return M}
+const tint=(g,hex,fab)=>{if(fab!==undefined)g.userData.fab=fab;const c=new THREE.Color(hex),n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++){a[i*3]=c.r;a[i*3+1]=c.g;a[i*3+2]=c.b}g.setAttribute('color',new THREE.BufferAttribute(a,3));return g};
 // leaves with see-through gaps need a matching shadow shape, or their shadows would be solid rectangles
 function leafy(map){const m=new THREE.MeshStandardMaterial({map,vertexColors:true,alphaTest:.45,side:THREE.DoubleSide,roughness:.8});
  const d=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map,alphaTest:.45});return[m,d]}
@@ -506,7 +506,7 @@ function dropMesh(m){scene.remove(m);const veh=m.userData.own;m.traverse(o=>{if(
 const gc={},gk=(k,f)=>gc[k]||(gc[k]=f()),mc={},mt=c=>mc[c]||(mc[c]=mat(c)),ballG=new THREE.SphereGeometry(1,14,10);
 const cyl=(a,b,h)=>gk(`c${a}/${b}/${h}`,()=>{const g=new THREE.CylinderGeometry(a,b,h,14);g.translate(0,-h/2,0);return g});  // hangs down from its top
 const cube=(w,h,d)=>gk(`b${w}/${h}/${d}`,()=>new THREE.BoxGeometry(w,h,d));
-const SKINS=[0xf1c27d,0xe0ac69,0xc68642,0x8d5524,0xffdbac,0xa0673e],HAIRS=[0x1b1b1b,0x3b2416,0x6b4423,0xc9a15a,0xb5523b],PANTS=[0x33415c,0x2b2d42,0x5c4033,0x22333b];
+const SKINS=[0xe6b796,0xd5a07e,0xb27752,0x80533a,0xf1cdb2,0x9a6548],HAIRS=[0x1b1b1b,0x3b2416,0x6b4423,0xc9a15a,0xb5523b],PANTS=[0x33415c,0x2b2d42,0x5c4033,0x22333b];
 // o = optional fixed look {skin,hair,pant,skirt,long,beard}; anything left out is random
 
 // t = where in the stride they are, amt = how big the steps are, run = 0 (walking) to 1 (sprinting)
@@ -569,14 +569,14 @@ function pedMesh(c,gender,o={}){const SPH=o.size===1?SPHI:SPL,SPS=o.size===1?SPS
  const skin=o.skin??pick(SKINS),hair=o.hair??pick(HAIRS),pant=o.pant??pick(PANTS),shirt=c,shoe=o.uniform?0x111111:pick(SHOES),sole=shoe===0xf4f4f0?0xdedad2:0xf0ede6;
  const skirt=o.skirt??(fem&&rand()<.45),longSleeve=o.uniform||rand()<.4,lip=fem?0xb0434a:0x9a5a4e,iris=pick(IRIS),dark=0x1b1b1b;
  const style=o.uniform?'buzz':fem?(o.long===true?'long':o.long===false?pick(['pony','bun']):pick(['long','long','pony','bun','curly'])):pick(['short','short','buzz','curly','bald']);
- const bit=(L,geo,col,x,y,z,sx=1,sy=sx,sz=sx)=>{const q=geo.clone();q.scale(sx,sy,sz);q.translate(x,y,z);L.push(tint(q,col))};
+ const fab=col=>col===skin||col===lip||col===iris||col===0xf8f6f2?0:col===shoe||col===sole?3:col===hair?4:col===pant?2:1;
+ const bit=(L,geo,col,x,y,z,sx=1,sy=sx,sz=sx)=>{const q=geo.clone();q.scale(sx,sy,sz);q.translate(x,y,z);L.push(tint(q,col,fab(col)))};
  const mesh=(par,L)=>{const m=new THREE.Mesh(mergeC(L),pedM);m.castShadow=true;m.receiveShadow=true;par.add(m);return m};
  const joint=(p,x,y,z)=>{const j=new THREE.Group();j.position.set(x,y,z);p.add(j);return j};
  const B=[];   // everything on the body that doesn't swing
  bit(B,SPH,pant,0,.95,-.005,fem?.152:.142,.1,.088);                                                 // hips
  const t=torsoShape(fem).clone();B.push(tint(t,shirt));                                           // chest
- if(fem){for(const s of[-1,1])bit(B,SPH,shirt,.06*s,1.31,.055,.06,.055,.05)}
- if(!skirt)bit(B,cyl(.158,.158,.045),o.uniform?dark:pick([0x3a2a1e,0x1b1b1b,0x5a4030]),0,1.0,0,1,1,.66);   // belt
+ if(o.uniform)bit(B,cyl(.163,.163,.045),dark,0,.975,0,1,1,.66);else bit(B,cyl(.152,.158,.06),shirt,0,.95,0,1,1,.63);   // belt for the police, a loose shirt hem for everyone else
  if(skirt)bit(B,cyl(.165,.28,.42),pant,0,1.03,0,1,1,.78);
  bit(B,cyl(.072,.072,.04),shirt,0,1.52,0,1,1,.9);                                                // collar
  bit(B,cyl(.047,.055,.12),skin,0,1.6,0);                                                         // neck
@@ -594,7 +594,7 @@ function pedMesh(c,gender,o={}){const SPH=o.size===1?SPHI:SPL,SPS=o.size===1?SPS
  if(!fem&&(o.beard??rand()<.25))bit(B,SPH,hair,0,1.605,.03,.086,.05,.075);
  if(o.uniform){const navy=0x15203a,gold=0xffc83d;bit(B,SPH,navy,0,1.75,-.01,.118,.072,.124);bit(B,cube(.18,.018,.11),dark,0,1.745,.115);bit(B,cube(.04,.035,.01),gold,0,1.79,.118);
   bit(B,cube(.045,.055,.012),gold,.08,1.37,.135);bit(B,cube(.05,.08,.04),dark,-.13,1.4,.12);bit(B,cube(.06,.14,.08),dark,.17,.98,.02)}   // cap, badges, radio, holster
- const sw=fem?.2:.235;for(const s of[-1,1])bit(B,SPH,shirt,sw*s*.92,1.425,0,.062,.058,.06);             // shoulders
+ const sw=fem?.2:.235;for(const s of[-1,1])bit(B,SPH,shirt,sw*s*.9,1.415,0,.055,.05,.056);             // shoulders
  mesh(g,B);
  const legC=skirt?skin:pant;
  for(const s of[-1,1]){const hip=joint(g,.095*s,.92,0),T=[],S=[];
@@ -628,6 +628,9 @@ function floorAt(x,z){let f=0;for(const s of solids)if(x>s.x0-.3&&x<s.x1+.3&&z>s
 function altTick(dt){if(P.inside||P.roof||!(P.alt>0||P.flyT>0)){P.alt=0;return}
  const p=ppos(),was=P.vy||0,c=P.mode==='car'?P.car:null;let f=floorAt(p.x,p.z);if(f>P.alt+1)f=0;
  if(P.flyT>0){P.flyT-=dt;const want=keys.Space?(P.alt<75?13:0):P.alt<f+7?7:-1.2;P.vy=was+(want-was)*Math.min(1,dt*4)}else P.vy=was-20*dt;
+ if(c&&!(P.flyT>0)){const top=floorAt(c.x,c.z),lane=q=>Math.abs(q-Math.round(q/C)*C)<R/2-1.8,out=c.x<-R/2||c.x>W+R/2||c.z<-R/2||c.z>W+R/2;if(!out&&!lane(c.x)&&!lane(c.z)){   // a car never comes down on a building: it glides to the nearest road first
+  const rx=Math.round(c.x/C)*C,rz=Math.round(c.z/C)*C,byX=Math.abs(rx-c.x)<Math.abs(rz-c.z),tx=byX?rx:c.x,tz=byX?c.z:rz,d=Math.hypot(tx-c.x,tz-c.z)||1,st=Math.min(d,16*dt);
+  c.x+=(tx-c.x)/d*st;c.z+=(tz-c.z)/d*st;P.vy=P.alt<top+2.5?Math.max(P.vy,4):Math.max(P.vy,-5);c.v*=1-Math.min(1,dt*2);if(c.toss)c.toss.t=Math.max(c.toss.t,.5)}}
  P.alt+=P.vy*dt;if(P.alt<=f){P.alt=f;P.vy=0;if(was<-9){shake=.4;sfx.crash(.4)}
   if(f&&!c&&!(P.flyT>0)){const L=ladders.find(L=>p.x>L.b.x0+.5&&p.x<L.b.x1-.5&&p.z>L.b.z0+.5&&p.z<L.b.z1-.5);if(L){P.roof=L;P.y=L.top;P.alt=0;return}}}   // landed on a roof with a ladder: walk about up there
  if(c)c.py=P.alt;else P.y=P.alt}
@@ -1081,7 +1084,7 @@ function aimAt(range){let best=null,bs=1e9;for(const t of targets()){const dx=t.
 let shotAt=-9,shotX=0,shotZ=0,hurtA=0;
 function fire(){const id=P.gun,G=GUNS[id],g=P.guns[id];if(P.reloadT>0||P.fireT>0)return;
  if(!g.mag){if(g.ammo)reload();else{sfx.click();P.fireT=.35;toast('Out of ammo. Find another gun or buy ammo at a shop')}return}
- g.mag--;P.fireT=G.rate;P.aimT=1.5;sfx.shot(id);shotAt=clock;shotX=P.x;shotZ=P.z;
+ g.mag--;P.fireT=G.rate;P.aimT=1.5;sfx.shot(id);P.shots=((P.shots||0)+1)%1000;shotAt=clock;shotX=P.x;shotZ=P.z;
  const t=P.target;if(t)P.h=Math.atan2(t.x-P.x,t.z-P.z);                                  // turn to face what you aim at
  const gy=P.roof?P.y:onWalk(P.x,P.z)?.3:0,ox=P.x+Math.sin(P.h)*.75+Math.cos(P.h)*.25,oz=P.z+Math.cos(P.h)*.75-Math.sin(P.h)*.25,oy=gy+1.4;flash(ox,oy,oz);
  const hits=new Map();
@@ -1381,7 +1384,18 @@ function seePeer(p){const q=p.presence||{},who=HEROES[q.who]?q.who:'maya';let o=
  if(!o.seen){o.x=o.tx;o.z=o.tz;o.h=o.th;o.seen=true}
  o.tag.textContent=`${VS.carries(o)?'📦 ':''}${o.pw==='s'?'🛡️ ':o.pw==='t'?'⚡ ':''}${o.name} · ${o.rk}${o.w?' '+'★'.repeat(o.w):''}`;
  if(q.say&&typeof q.say.s==='string'&&q.say.at!==o.said){o.said=q.say.at;say(o.veh||o.m,q.say.s.slice(0,40))}
- VS.peer(o,q);EX.peer(o,q.ra)}
+ VS.peer(o,q);EX.peer(o,q.ra);peerGun(o,q.gn)}
+// another player's gun: shown in their hand, raised when they aim, with a flash and a bullet line for every shot
+function peerGun(o,s){const m=typeof s==='string'&&/^(pistol|smg|shotgun)\.(\d{1,3})\.([01])$/.exec(s),id=m&&o.mode==='foot'?m[1]:'',u=o.m.userData;
+ if(id!==o.gun){if(o.gunM){o.gunM.parent&&o.gunM.parent.remove(o.gunM);o.gunM=null}o.gun=id;if(id){o.gunM=gunMesh(id);o.gunM.position.set(0,-.27,.02);u.elbows[1].add(o.gunM)}}
+ u.aim=!!(id&&+m[3]);if(!id){o.shots=undefined;return}
+ const n=+m[2];if(o.shots===undefined){o.shots=n;return}let k=(n-o.shots+1000)%1000;o.shots=n;if(!k||k>30)return;
+ const pp=ppos(),me=Math.hypot(pp.x-o.x,pp.z-o.z),toMe=me<GUNS[id].range&&ang(Math.atan2(pp.x-o.x,pp.z-o.z),o.h)<.25,y0=(o.y||0)+(onWalk(o.x,o.z)?.3:0)+1.4;
+ if(me<90)sfx.shot(id);
+ for(let i=0;i<Math.min(k,3);i++){const a=o.h+rnd(-.04,.04),x0=o.x+Math.sin(o.h)*.75+Math.cos(o.h)*.25,z0=o.z+Math.cos(o.h)*.75-Math.sin(o.h)*.25;flash(x0,y0,z0);
+  const L=toMe?me:GUNS[id].range*.8;let end=L;for(let q=1;q<L;q++)if(hit(o.x+Math.sin(a)*q,o.z+Math.cos(a)*q,0)){end=q;break}
+  tracer(x0,y0,z0,o.x+Math.sin(toMe?Math.atan2(pp.x-o.x,pp.z-o.z):a)*end,toMe?(P.mode==='car'?1:1.3):y0-.2,o.z+Math.cos(toMe?Math.atan2(pp.x-o.x,pp.z-o.z):a)*end)}
+ if(toMe&&k){shake=Math.max(shake,.12)}}
 function dropPeer(id){const o=others.get(id);if(!o)return;scene.remove(o.m);if(o.veh)scene.remove(o.veh);o.tag.remove();others.delete(id)}
 function netTick(dt){botsTick(dt);
  for(const o of others.values()){const k=Math.min(1,dt*10),ox=o.x,oz=o.z;o.x+=(o.tx-o.x)*k;o.z+=(o.tz-o.z)*k;o.h=turn(o.h,o.th,k);const sp=Math.hypot(o.x-ox,o.z-oz)/Math.max(dt,1e-3);o.sp=(o.sp||0)+(Math.min(sp,60)-(o.sp||0))*Math.min(1,dt*4);
@@ -1389,7 +1403,7 @@ function netTick(dt){botsTick(dt);
   if(o.mode==='foot'){const r=animate(o.m,Math.min(sp,12),dt);o.m.position.set(o.x,(o.y||0)+(o.y?0:onWalk(o.x,o.z)?.3:0),o.z);o.m.rotation.set(r*.2,o.h,0)}
   else if(two){seatRider(o.m,{x:o.x,z:o.z,h:o.h,t:o.vt},0);ridePose(o.m,clock*sp*1.1,VT[o.vt].pedal)}}
  if(!net||((netT-=dt)>0&&!VS.urgent&&!EX.urgent))return;netT=net.every||.1;const c=P.car;
- net.presence({x:+P.x.toFixed(2),z:+P.z.toFixed(2),h:+(P.mode==='car'?c.h:P.h).toFixed(3),y:+(P.roof?P.y:P.alt||0).toFixed(2),...VS.data(),...EX.data(),...(P.mode==='car'?{x:+c.x.toFixed(2),z:+c.z.toFixed(2),t:c.t,c:c.col||0xffffff}:{}),
+ net.presence({x:+P.x.toFixed(2),z:+P.z.toFixed(2),h:+(P.mode==='car'?c.h:P.h).toFixed(3),y:+(P.roof?P.y:P.alt||0).toFixed(2),...VS.data(),...EX.data(),...(P.gun&&P.mode==='foot'&&!P.inside?{gn:`${P.gun}.${P.shots||0}.${P.m.userData.aim?1:0}`}:{}),...(P.mode==='car'?{x:+c.x.toFixed(2),z:+c.z.toFixed(2),t:c.t,c:c.col||0xffffff}:{}),
   m:P.inside?'in':P.mode,who:P.who,n:myName(),lv:Math.min(level+1,9),rk:rankOf(xp),w:wanted}).catch(()=>{})}
 let listT=0;function netHud(){if(!net&&!bots.length&&!netState)return;const box=$('online');box.hidden=false;const L=[...others.values()],real=L.filter(o=>!o.bot).length;
  if(clock-listT>1||clock<listT){listT=clock;const bt=VS.board();box.firstChild.textContent=bt?`Delivery Battle · ${VS.clock()}`+(net&&real?` · ${real+1} players`:''):(netState||(net?(real?`Online now: ${real+1} players`:'Online: just you. Share the link to play together!'):'Offline'))+(bots.length?` · ${bots.length} bots (B hides)`:'');
@@ -1435,7 +1449,7 @@ function botsTick(dt){if(!botsOn||state!=='play'){return}if(!bots.length)botsSpa
   if(b.fresh){const o=others.get(b.id);if(o){o.x=o.tx;o.z=o.tz}b.fresh=false}}}
 
 // while developing (npm run dev) the game's state can be looked at from the browser console as window.__g
-if(import.meta.env.DEV)window.__g={get wanted(){return wanted},get copsOn(){return copsOn},addWanted,heat,job,startMission,setLevel(l,m){level=l;mno=m},VS,solids,floorAt,netTick,get P(){return P},others,bots,get net(){return net},get netState(){return netState},get state(){return state},get cash(){return cash},I,STOCK,LEVELS,sfx,A,buy,openShop,get cur(){return cur},doors,enter,EX,cars,peds,PS,renderer,scene,camera,keys,U,makeCar,useCar,view,draw,set day(v){dayT=v},set rain(v){rain=rainTo=v;U.wet.value=v;wxT=999},set wanted(v){wanted=v},set cash(v){cash=v},set autoQ(v){autoQ=v},get toast(){return toastEl.textContent},update,hud,look(y,p){camYaw=y;camPitch=p;lookT=clock+99}};
+if(import.meta.env.DEV)window.__g={camera,get wanted(){return wanted},get copsOn(){return copsOn},addWanted,heat,job,startMission,setLevel(l,m){level=l;mno=m},VS,solids,floorAt,netTick,get P(){return P},others,bots,get net(){return net},get netState(){return netState},get state(){return state},get cash(){return cash},I,STOCK,LEVELS,sfx,A,buy,openShop,get cur(){return cur},doors,enter,EX,cars,peds,PS,renderer,scene,camera,keys,U,makeCar,useCar,view,draw,set day(v){dayT=v},set rain(v){rain=rainTo=v;U.wet.value=v;wxT=999},set wanted(v){wanted=v},set cash(v){cash=v},set autoQ(v){autoQ=v},get toast(){return toastEl.textContent},update,hud,look(y,p){camYaw=y;camPitch=p;lookT=clock+99}};
 // ---------- loop & input ----------
 const setQ=()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,[1,1.25,1.75][PS.quality]));resize()};
 let last=performance.now();

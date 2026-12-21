@@ -111,19 +111,33 @@ export function shopWindows<T extends THREE.MeshStandardMaterial>(m: T): T {
   return m;
 }
 
-/** Clothes and skin: soft folds, a woven surface, and light catching the edges. */
+/** Clothes and skin: soft folds, a woven surface, and light catching the edges. Each part says what it is made of
+ * (0 skin, 1 cotton, 2 trousers, 3 shoes, 4 hair), so skin glows a little warm, cotton has a soft sheen and creases,
+ * trousers a diagonal twill weave, shoes a smooth shine and hair fine strands. */
 export function clothLook<T extends THREE.MeshStandardMaterial>(m: T): T {
   m.onBeforeCompile = (sh) => {
     world(sh, `varying vec3 vOp;
 float nbF(vec3 p){return nbN(vec2(p.x*16.+p.z*9.+p.y*4.,p.y*11.-p.x*5.))*.65+nbN(vec2(p.x*34.-p.z*21.,p.y*25.+p.z*8.))*.35;}`);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOp=position;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOp;attribute float fab;varying float vFab;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOp=position;vFab=fab;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFab;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
- {float nbK=step(vOp.y,1.56)*(1.0-smoothstep(5.0,14.0,length(vViewPosition)));float nbV=nbF(vOp);vec3 nbX=dFdx(-vViewPosition),nbY=dFdy(-vViewPosition);
+ {float nbK=step(vOp.y,1.56)*(1.0-smoothstep(5.0,14.0,length(vViewPosition)));float nbS=step(vFab,.5),nbD=step(1.5,vFab)*step(vFab,2.5),nbC=step(.5,vFab)*step(vFab,1.5),nbH4=step(3.5,vFab);
+  float nbFold=nbN(vec2(vOp.y*26.+nbN(vOp.xz*9.)*3.,vOp.x*7.+vOp.z*7.));
+  float nbV=nbC*(nbF(vOp)*.35+nbFold*.75)+nbD*(nbFold*.7+nbF(vOp)*.25)+nbH4*nbN(vec2(vOp.x*90.+vOp.z*70.,vOp.y*12.))*.6;   // only soft, large shapes bend the light
+  vec3 nbX=dFdx(-vViewPosition),nbY=dFdy(-vViewPosition);
   vec3 nbR1=cross(nbY,normal),nbR2=cross(normal,nbX);float nbDt=dot(nbX,nbR1);vec3 nbGr=sign(nbDt)*(dFdx(nbV)*nbR1+dFdy(nbV)*nbR2);
-  normal=normalize(abs(nbDt)*normal-nbGr*0.012*nbK);diffuseColor.rgb*=1.0+(nbV-0.5)*0.22*nbK;}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*nbLamp(vWp);');
+  normal=normalize(abs(nbDt)*normal-nbGr*0.012*nbK);
+  float nbT=sin((vOp.x+vOp.y*1.3+vOp.z)*260.);nbT*=clamp(1.-fwidth((vOp.x+vOp.y*1.3+vOp.z)*260.)*.6,0.,1.);   // twill lines, faded out before they flicker
+  diffuseColor.rgb*=1.+nbK*(nbC*(nbF(vOp)-.5)*.16+nbD*(nbT*.05+(nbN(vOp.xy*40.)-.5)*.12)-nbFold*(nbC+nbD)*.1+nbH4*(nbV-.3)*.25);}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+ roughnessFactor=vFab<.5?.52:vFab<1.5?.94:vFab<2.5?.88:vFab<3.5?.36:.5;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+ {float nbE=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+  totalEmissiveRadiance+=diffuseColor.rgb*nbLamp(vWp);
+  totalEmissiveRadiance+=diffuseColor.rgb*nbE*(vFab>.5&&vFab<2.5?.32:0.)*(uDay*.9+.1);                 // cloth: soft sheen at the edges
+  if(vFab<.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.07,.025,.015)*(uDay*.7+.15)*(1.-nbE*.5);}`);   // skin: light glows warm through it
   };
-  m.customProgramCacheKey = () => 'cloth';
+  m.customProgramCacheKey = () => 'cloth2';
   return m;
 }
 

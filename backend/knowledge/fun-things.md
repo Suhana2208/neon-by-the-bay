@@ -54,3 +54,5 @@ The race starts by itself when everybody has joined, or press Start as soon as o
 place on the starting grid and the same route of checkpoints. First to the last checkpoint wins $1,000. No computer rivals in these races.
 Other players show on the map as a purple circle with the first letter of their name.
 Cars never turn into burnt-out wrecks any more: a badly damaged car smokes for a moment and keeps driving.
+When another player holds a gun you see it in their hand, and every shot shows a flash and a bullet line.
+A flying car never comes down on a roof or in an alley: it glides to the nearest road and lands there.
