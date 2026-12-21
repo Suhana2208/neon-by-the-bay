@@ -114,3 +114,8 @@ html.rot .handset{max-height:94%}
 #online .me{color:var(--sun);font-weight:700}
 @media(pointer:coarse){#power{left:max(12px,env(safe-area-inset-left));top:132px;bottom:auto;transform:none}}
 @media(max-width:1000px) and (pointer:fine){#online{top:78px}}
+/* police on/off button, next to the phone */
+#copBtn{position:fixed;right:262px;bottom:16px;z-index:3;width:44px;height:44px;border-radius:12px;border:2px solid rgba(255,255,255,.6);background:rgba(20,18,20,.6);font-size:20px;cursor:pointer;padding:0}
+#copBtn[aria-pressed=false]{border-color:#ff3b4e}#copBtn[aria-pressed=false]::after{content:'';position:absolute;left:3px;right:3px;top:50%;height:4px;margin-top:-2px;background:#ff3b4e;border-radius:2px;transform:rotate(-45deg)}
+@media(pointer:coarse){#copBtn{right:auto;left:calc(max(16px,env(safe-area-inset-left)) + 54px);bottom:104px}}
+@media(max-width:600px) and (pointer:fine){#copBtn{right:200px}}

@@ -850,7 +850,14 @@ const toastEl=$('toast'),bannerEl=$('banner');let toastT=0,bannerT=0;
 const toast=s=>{toastEl.textContent=s;toastEl.style.opacity=1;toastT=2.2};
 const banner=s=>{bannerEl.textContent=s;bannerEl.style.opacity=1;bannerT=2.4};
 let peakW=0;function escaped(){addXP(30*peakW);stats.lost++;if(peakW>=3)unlock('ghost');peakW=0}
-function addWanted(n){if(wcool>0)return;wcool=1.5;wanted=Math.min(5,wanted+n);peakW=Math.max(peakW,wanted);evade=0;sfx.alert()}
+// police on or off (K, or the police car button): when off, nothing you do brings the police
+let copsOn=(()=>{try{return localStorage.getItem('neon-bay-police')!=='off'}catch(_){return true}})();
+function showCops(){const b=$('copBtn');b.setAttribute('aria-pressed',String(copsOn));b.title=copsOn?'Police: on (K)':'Police: off (K)';$('stars').style.visibility=copsOn?'':'hidden'}
+function toggleCops(){copsOn=!copsOn;try{localStorage.setItem('neon-bay-police',copsOn?'on':'off')}catch(_){}showCops();
+ if(!copsOn){wanted=0;evade=0;bustT=0;hideT=0;clearCops();if(job.stage&&(job.kind==='escape'||job.police)){job.stage=0;job.wait=1}}
+ toast(copsOn?'Police on: break the law and they will come':'Police off: nobody will chase you');sfx.click()}
+showCops();$('copBtn').onclick=()=>{toggleCops();$('copBtn').blur()};
+function addWanted(n){if(!copsOn||wcool>0)return;wcool=1.5;wanted=Math.min(5,wanted+n);peakW=Math.max(peakW,wanted);evade=0;sfx.alert()}
 function nearCar(){let best=null,bd=1e9;for(const c of cars)if(c.kind==='parked'||c.kind==='traffic'){const d=Math.hypot(c.x-P.x,c.z-P.z)-VT[c.t].len;if(d<1.9&&d<bd){bd=d;best=c}}return best}
 function exitCar(){const c=P.car;if(!c)return;c.m.rotation.z=0;c.air=null;c.onRamp=null;c.py=0;c.slip=0;c.nosOn=false;for(const s of[1,-1]){const x=c.x+Math.cos(c.h)*2.4*s,z=c.z-Math.sin(c.h)*2.4*s;if(!hit(x,z,.5)){P.x=x;P.z=z;break}P.x=x;P.z=z}
  P.h=c.h;if(c.kind!=='wreck')c.kind='parked';c.v=0;P.mode='foot';P.car=null;P.m.visible=true}
@@ -901,7 +908,8 @@ let level=0,mno=0;
 const job={stage:0,kind:'',wait:1,done:0,count:1,t:0,pick:null,drop:null,cp:null};
 const crossing=()=>({x:Math.floor(rnd(0,N+1))*C,z:Math.floor(rnd(0,N+1))*C});
 function farFrom(p,make,lo,hi){let s;for(let k=0;k<60;k++){s=make();const d=Math.hypot(s.x-p.x,s.z-p.z);if(d>lo&&d<hi)return s}return s}
-function startMission(){const free=level>=LEVELS.length,m=free?{kind:'deliver',count:1e9,text:'Free roam: deliver packages for cash'}:LEVELS[level][1][mno];
+function startMission(){const free=level>=LEVELS.length,L=free?{kind:'deliver',count:1e9,text:'Free roam: deliver packages for cash'}:LEVELS[level][1][mno],
+  m=!copsOn&&(L.kind==='escape'||L.police)?{kind:'deliver',count:2,text:'Deliver 2 packages (instead of a police mission)'}:L;   // no police? then no missions that need them
  Object.assign(job,{...m,hurry:m.hurry||1,hot:false,done:0,stage:1,t:m.time||0,pick:null,drop:null,cp:null});mPick.visible=mDrop.visible=false;
  if(job.kind==='deliver')nextPackage();else if(job.kind==='race')nextCheckpoint();
  banner(free?'FREE ROAM':`LEVEL ${level+1} · ${mno+1}/${LEVELS[level][1].length}`);toast(job.text)}
@@ -1078,7 +1086,7 @@ function fire(){const id=P.gun,G=GUNS[id],g=P.guns[id];if(P.reloadT>0||P.fireT>0
  for(const[h,d]of hits)damage(h,d);
  if(!hits.size&&wanted<1&&peds.some(p=>p.st!=='in'&&(p.x-P.x)**2+(p.z-P.z)**2<500))heat(1)}   // someone heard the shots
 // raise the wanted level by n (at most once every 1.5 s) and to at least min
-function heat(n,min=0){const w=wanted;if(wcool<=0){wcool=1.5;wanted=Math.min(5,wanted+n)}wanted=Math.max(wanted,min);if(wanted!==w){evade=0;sfx.alert()}}
+function heat(n,min=0){if(!copsOn)return;const w=wanted;if(wcool<=0){wcool=1.5;wanted=Math.min(5,wanted+n)}wanted=Math.max(wanted,min);if(wanted!==w){evade=0;sfx.alert()}}
 function knockDown(p,t=15){p.st='down';p.timer=t;p.hp=60;p.m.userData.aim=false;p.m.rotation.x=-Math.PI/2;p.m.position.y=(onWalk(p.x,p.z)?.3:0)+.12}
 function scare(p,x,z){p.st='flee';p.timer=rnd(3,5);p.fh=Math.atan2(p.x-x,p.z-z);if(rand()<.25)say(p.m,pick(['Aaah!','Help!','Run!','Call the cops!']))}
 function damage(t,n){const o=t.o;
@@ -1321,7 +1329,7 @@ function hud(){bubDraw();gunHud();progressHud();netHud();txt('cash','$'+cash.toL
  txt('job',EX.active?EX.text():VS.on?VS.text():missionText(pp));{const e=EX.event();$('event').hidden=!e;if(e)txt('event',e)}
  $('spd').hidden=P.mode!=='car';if(P.car){$('spd').querySelector('.n').textContent=Math.round(Math.abs(P.car.v)*3.6);$('hp').firstChild.style.width=clamp(P.car.hp/VT[P.car.t].hp*100,0,100)+'%';$('nos').firstChild.style.width=P.nos+'%'}
  const free=P.mode==='foot'&&!P.inside&&!P.roof,nd=free&&nearDoor(),nc=free&&nearCar(),nl=free&&nearLadder();
- txt('hint',(P.inside||P.roof)&&wanted>0?`Hiding… the police give up in ${Math.ceil(hideNeed()-hideT)} s`:P.inside?(Math.hypot(P.x-exitPt().x,P.z-exitPt().z)<2.6?'E  go back outside':P.inside.home?(nearBed()?'E  sleep till morning (saves your game)':'Your place · the bed saves your game'):(hst=station())?(STOCK[P.inside.name][hst]?`E  buy at ${PLACE[hst]}`:`Nothing for sale at ${PLACE[hst]}`):`Inside ${P.inside.name} · walk to the green EXIT sign`):P.roof?(Math.hypot(P.x-P.roof.tx,P.z-P.roof.tz)<2?'E  climb down the ladder':'On the roof'):nd?(nd.home?'E  go into the house':`E  go into ${nd.name}`):nl?'E  climb the ladder to the roof':nc?(nc.kind==='traffic'?`E  steal this ${NAMES[nc.t]} (raises heat)`:VT[nc.t].two?`E  get on the ${NAMES[nc.t]}`:`E  get in the ${NAMES[nc.t]}`):free&&VS.victim()?`E  steal ${VS.victim().name}'s ride`:P.mode==='car'&&Math.abs(P.car.v)<2&&!(P.alt>1)?'E  get out':'');
+ txt('hint',(P.inside||P.roof)&&wanted>0?`Hiding… the police give up in ${Math.ceil(hideNeed()-hideT)} s`:P.inside?(Math.hypot(P.x-exitPt().x,P.z-exitPt().z)<2.6?'E  go back outside':P.inside.home?(nearBed()?'E  sleep till morning (saves your game)':'Your place · the bed saves your game'):(hst=station())?(STOCK[P.inside.name][hst]?`E  buy at ${PLACE[hst]}`:`Nothing for sale at ${PLACE[hst]}`):`Inside ${P.inside.name} · walk to the green EXIT sign`):P.roof?(Math.hypot(P.x-P.roof.tx,P.z-P.roof.tz)<2?'E  climb down the ladder':'On the roof'):nd?(nd.home?'E  go into the house':`E  go into ${nd.name}`):nl?'E  climb the ladder to the roof':nc?(nc.kind==='traffic'?`E  steal this ${NAMES[nc.t]}${copsOn?' (raises heat)':''}`:VT[nc.t].two?`E  get on the ${NAMES[nc.t]}`:`E  get in the ${NAMES[nc.t]}`):free&&VS.victim()?`E  steal ${VS.victim().name}'s ride`:P.mode==='car'&&Math.abs(P.car.v)<2&&!(P.alt>1)?'E  get out':'');
  if(hudN++%3)return;   // the map is redrawn 20 times a second, not 60
  mx.drawImage(base,0,0);if(mPick.visible)dot(mPick.position.x,mPick.position.z,9,'#ffd23f');if(mDrop.visible)dot(mDrop.position.x,mDrop.position.z,9,'#2fe6d3');
  for(const b of bucks)dot(b.x,b.z,3.5,'#2f9e44');for(const g of gunPicks)if(g.m.visible)dot(g.x,g.z,4,'#2a2522');for(const k of kits)if(k.m.visible)dot(k.x,k.z,4,'#ff4f5e');
@@ -1410,7 +1418,7 @@ function botsTick(dt){if(!botsOn||state!=='play'){return}if(!bots.length)botsSpa
   if(b.fresh){const o=others.get(b.id);if(o){o.x=o.tx;o.z=o.tz}b.fresh=false}}}
 
 // while developing (npm run dev) the game's state can be looked at from the browser console as window.__g
-if(import.meta.env.DEV)window.__g={VS,solids,floorAt,netTick,get P(){return P},others,bots,get net(){return net},get netState(){return netState},get state(){return state},get cash(){return cash},I,STOCK,LEVELS,sfx,A,buy,openShop,get cur(){return cur},doors,enter,EX,cars,peds,PS,renderer,scene,camera,keys,U,makeCar,useCar,view,draw,set day(v){dayT=v},set rain(v){rain=rainTo=v;U.wet.value=v;wxT=999},set wanted(v){wanted=v},set cash(v){cash=v},set autoQ(v){autoQ=v},get toast(){return toastEl.textContent},update,hud,look(y,p){camYaw=y;camPitch=p;lookT=clock+99}};
+if(import.meta.env.DEV)window.__g={get wanted(){return wanted},get copsOn(){return copsOn},addWanted,heat,job,startMission,setLevel(l,m){level=l;mno=m},VS,solids,floorAt,netTick,get P(){return P},others,bots,get net(){return net},get netState(){return netState},get state(){return state},get cash(){return cash},I,STOCK,LEVELS,sfx,A,buy,openShop,get cur(){return cur},doors,enter,EX,cars,peds,PS,renderer,scene,camera,keys,U,makeCar,useCar,view,draw,set day(v){dayT=v},set rain(v){rain=rainTo=v;U.wet.value=v;wxT=999},set wanted(v){wanted=v},set cash(v){cash=v},set autoQ(v){autoQ=v},get toast(){return toastEl.textContent},update,hud,look(y,p){camYaw=y;camPitch=p;lookT=clock+99}};
 // ---------- loop & input ----------
 const setQ=()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,[1,1.25,1.75][PS.quality]));resize()};
 let last=performance.now();
@@ -1429,7 +1437,7 @@ addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;if
   if(e.code==='KeyN'){A.mus=!A.mus;tuneLabel();toast(A.mus?'Music on':'Music off')}
   if(e.code==='KeyH')sfx.horn();
   {const n=+e.key;if(n>=1&&n<=CHAT.length)chat(CHAT[n-1])}
-  if(e.code==='KeyB')toggleBots();
+  if(e.code==='KeyB')toggleBots();if(e.code==='KeyK')toggleCops();
   if(e.code==='KeyV'&&!lowGPU){autoQ=false;PS.quality=(PS.quality+2)%3;setQ();toast(['Graphics: fast','Graphics: balanced','Graphics: cinematic'][PS.quality])}
   if(e.code==='KeyT')talk();
   if(e.code==='KeyG'&&P.mode==='foot'){const ids=Object.keys(HEROES);makePlayer(ids[(ids.indexOf(P.who)+1)%ids.length]);toast('Playing as '+HEROES[P.who].name)}

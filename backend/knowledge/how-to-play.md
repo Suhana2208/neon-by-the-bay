@@ -3,7 +3,7 @@
 ## Controls
 W, A, S, D or the arrow keys move and steer. Hold Shift to run on foot, or for nitro in a car. Tab opens the phone. E gets in or out of a vehicle and goes through doors.
 Space is the handbrake. Q changes the radio station. F or a mouse click shoots, R reloads and C switches gun. H is the horn.
-G switches character. T says "excuse me". N turns music on or off, M mutes all sound and P pauses. B turns the bots on or off.
+G switches character. T says "excuse me". N turns music on or off, M mutes all sound and P pauses. B turns the bots on or off. K turns the police on or off.
 V switches the graphics between cinematic, balanced and fast. Click the game to look around with the mouse, even up at the sky.
 
 ## Characters
