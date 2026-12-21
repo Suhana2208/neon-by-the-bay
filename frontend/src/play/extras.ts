@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { $, clamp, pick, rnd, turn } from '../util';
 import { C, N, DX, DZ, W } from '../world/constants';
 import { VT } from '../data/vehicles';
+import { dice } from './versus';
 import { BUSINESSES, CARS_FOR_SALE, CHALLENGES, UPGRADES } from '../data/extras';
 
 export function setupExtras(G) {
@@ -85,22 +86,33 @@ export function setupExtras(G) {
   const inb = (i, j) => i >= 0 && i <= N && j >= 0 && j <= N;
 
   // ---------- street race ----------
-  function startRace() {
-    if (P.mode !== 'car' || VT[P.car.t].pedal) return toast('Get in a car or on a motorbike first');
-    if (P.car.air) return;
-    const fee = 100 + 50 * Math.min(6, S.wins);
+  function startRace(withPlayers = false) {
+    if (!withPlayers && (P.mode !== 'car' || VT[P.car.t].pedal)) return toast('Get in a car or on a motorbike first');
+    if (P.mode === 'car' && P.car.air) return;
+    const fee = withPlayers ? 0 : 100 + 50 * Math.min(6, S.wins);
     if (G.cash < fee) return toast(`The entry fee is ${money(fee)}`);
     G.cash -= fee;
-    // a route: walk from crossing to crossing, turning often but never straight back
-    let i = clamp(Math.round(P.car.x / C), 1, N - 1), j = clamp(Math.round(P.car.z / C), 1, N - 1), d = 0, prev = -1;
+    // a route: walk from crossing to crossing, turning often but never straight back. Racing other players,
+    // everybody works out the same route from the race's name.
+    const R = withPlayers ? dice([...mp.id].reduce((a, ch) => a * 37 + ch.charCodeAt(0), 11)) : Math.random, pickR = (a) => a[Math.floor(R() * a.length)];
+    let i = withPlayers ? mp.i : clamp(Math.round(P.car.x / C), 1, N - 1), j = withPlayers ? mp.j : clamp(Math.round(P.car.z / C), 1, N - 1), d = 0, prev = -1;
     const path = [], start = [i, j];
     for (let k = 0; k < 13; k++) {
       const opt = [0, 1, 2, 3].filter((q) => q !== (prev + 2) % 4 && inb(i + DX[q], j + DZ[q]));
-      d = prev >= 0 && Math.random() < 0.5 && opt.includes(prev) ? prev : pick(opt);
+      d = prev >= 0 && R() < 0.5 && opt.includes(prev) ? prev : pickR(opt);
       i += DX[d]; j += DZ[d]; path.push({ i, j, d }); prev = d;
     }
     const d0 = path[0].d, h = (d0 * Math.PI) / 2, s = Math.sin(h), k = Math.cos(h), at = (along, off) => ({ x: start[0] * C + s * along - k * off, z: start[1] * C + k * along + s * off });
     for (const c of cars.slice()) if (c !== P.car && c.kind !== 'police' && Math.hypot(c.x - start[0] * C, c.z - start[1] * C) < 26) G.removeCar(c);
+    if (withPlayers) {   // everybody gets their own place on the starting grid, in the same order on every computer
+      const ids = [G.VS.gid, ...members().map((o) => o.gid)].sort(), n = ids.indexOf(G.VS.gid), g = at(10 - Math.floor(n / 2) * 6, n % 2 ? -3.4 : 3.4);
+      if (P.inside) G.leave();
+      Object.assign(P, { roof: null, alt: 0, y: 0, vy: 0, flyT: 0 });
+      if (P.mode !== 'car' || VT[P.car.t].pedal) { if (P.mode === 'car') G.exitCar(); P.x = g.x; P.z = g.z; G.enterCar(G.makeCar('parked', g.x, g.z, h, 'sport', S.col, 'sport')); }
+      Object.assign(P.car, g, { h, v: 0, slip: 0, air: null, toss: null });
+      active = { kind: 'race', mp: true, path, rivals: [], k: 0, t: 0, wait: 3.2, fee: 0, prize: 1000, done: 0, last: 0 };
+      G.fade(); G.hideMission(); toast(`Race against ${members().map((o) => o.name).join(', ')}: first to the last checkpoint wins!`); setCp(); return;
+    }
     Object.assign(P.car, at(10, 3.4), { h, v: 0, slip: 0 });
     const rivals = [[10, -3.4], [4, 3.4], [4, -3.4]].map(([a, o], n) => {
       const c = G.makeCar('racer', 0, 0, h, n === 0 ? 'sport' : 'car', pick([0xff8c1a, 0x7a1fd1, 0x0aa06e, 0x1b1b1f, 0xe8e8ec]));
@@ -119,6 +131,7 @@ export function setupExtras(G) {
   function place() { // 1 = leading
     const score = (x, z, k) => { const q = active.path[Math.min(k, active.path.length - 1)]; return k * 1000 - Math.hypot(q.i * C - x, q.j * C - z); };
     const me = score(P.car ? P.car.x : P.x, P.car ? P.car.z : P.z, active.k);
+    if (active.mp) return 1 + members().filter((o) => o.ra.go && (o.ra.fin || score(o.x, o.z, o.ra.k) > me)).length;
     return 1 + active.rivals.filter((r) => !r.out && (r.fin || score(r.x, r.z, r.k) > me)).length;
   }
   function raceTick(dt) {
@@ -143,11 +156,20 @@ export function setupExtras(G) {
       for (const o of cars) if (o !== r && !o.fly) { const ox = o.x - r.x, oz = o.z - r.z, f = ox * Math.sin(r.h) + oz * Math.cos(r.h), w = Math.abs(ox * Math.cos(r.h) - oz * Math.sin(r.h)); if (f > 0 && f < 11 && w < 2.1) { r.off = clamp(r.off + (r.off > 0 ? -9 : 9) * dt, -4.4, 4.4); want = Math.min(want, Math.abs(o.v) + 7); } }
       r.v += clamp(want - r.v, -26 * dt, 13 * dt);
       r.h = turn(r.h, Math.atan2(dx, dz), Math.min(1, dt * 5));
-      r.x += Math.sin(r.h) * r.v * dt; r.z += Math.cos(r.h) * r.v * dt;
+      const rx = r.x, rz = r.z; r.x += Math.sin(r.h) * r.v * dt; r.z += Math.cos(r.h) * r.v * dt;
+      if (P.car && Math.hypot(P.car.x - r.x, P.car.z - r.z) < VT[r.t].r + VT[P.car.t].r && Math.hypot(P.car.x - r.x, P.car.z - r.z) < Math.hypot(P.car.x - rx, P.car.z - rz)) { r.x = rx; r.z = rz; r.v *= 0.5; r.off = clamp(-r.off, -4.4, 4.4); }   // rivals go round you, not through you
       if (dist < 9) { r.k++; if (r.k >= a.path.length) r.fin = ++a.done; else r.off = rnd(-3.6, 3.6); }
     }
     if (Math.hypot(cp.x - pp.x, cp.z - pp.z) < 11) {
       a.k++; sfx.coin();
+      if (a.mp) { mp.k = a.k; urgent = true; }
+      if (a.k >= a.path.length && a.mp) {
+        const pos = 1 + members().filter((o) => o.ra.fin).length, pay = [0, 1000, 400, 200][pos] || 120;
+        mp.fin = Math.min(9, pos); mp.doneT = G.clock + 25; urgent = true; G.cash += pay; G.addXP([0, 200, 90, 50][pos] || 30);
+        if (pos === 1) { S.wins++; did('race'); G.unlock('racer'); sfx.pay(); G.speak('Winner!'); }
+        banner(pos === 1 ? '1ST PLACE!' : `${pos}${['', 'ST', 'ND', 'RD'][pos] || 'TH'} PLACE`);
+        return end(`You won ${money(pay)}.`);
+      }
       if (a.k >= a.path.length) {
         const pos = a.rivals.filter((r) => r.fin).length + 1, pay = [0, a.prize, a.fee * 2, Math.round(a.fee * 1.1), 0][pos];
         G.cash += pay; G.addXP([0, 150, 70, 40, 20][pos]);
@@ -158,6 +180,39 @@ export function setupExtras(G) {
       setCp();
     }
     if (a.t > 240) end('Out of time.');
+  }
+
+  // ---------- racing other players ----------
+  // No referee: every player says which race they are in ("ra" = name.i.j.go.checkpoint.place). Everybody builds the same route
+  // from the race's name, the race starts when all players online have joined or someone presses Start, and each player
+  // tells the others how far they got, so everybody can work out who is in front.
+  let mp = null, urgent = false;
+  const seenRooms = new Set();
+  const realOthers = () => [...G.others.values()].filter((o) => !o.bot && o.gid);
+  const members = () => (mp ? realOthers().filter((o) => o.ra && o.ra.id === mp.id) : []);
+  function lobbies() {
+    const L = new Map();
+    for (const o of realOthers()) if (o.ra && !o.ra.go && !o.ra.fin && (!mp || o.ra.id !== mp.id)) { const q = L.get(o.ra.id) || { ...o.ra, names: [] }; q.names.push(o.name); L.set(o.ra.id, q); }
+    return [...L.values()];
+  }
+  function makeRoom() {
+    if (active) end('');
+    const p = G.ppos(); mp = { id: Math.random().toString(36).slice(2, 7).padEnd(5, '0'), i: clamp(Math.round(p.x / C), 1, N - 1), j: clamp(Math.round(p.z / C), 1, N - 1), go: 0, k: 0, fin: 0 };
+    urgent = true; banner('RACE'); toast('Waiting for the others to join (Tab → Jobs). It starts when everybody has joined, or press Start');
+  }
+  function joinRoom(q) { if (active) end(''); mp = { id: q.id, i: q.i, j: q.j, go: 0, k: 0, fin: 0 }; urgent = true; toast(`You joined ${q.names[0]}'s race. It starts soon!`); }
+  function goRace() { if (!mp || mp.go || G.state === 'title') return; mp.go = 1; urgent = true; startRace(true); }
+  function peer(o, s) {
+    const m = typeof s === 'string' && /^([a-z0-9]{5})\.([1-7])\.([1-7])\.([01])\.(\d{1,2})\.(\d)$/.exec(s);
+    o.ra = m ? { id: m[1], i: +m[2], j: +m[3], go: +m[4], k: +m[5], fin: +m[6] } : null;
+    if (o.ra && !o.ra.go && !seenRooms.has(o.ra.id) && !(mp && mp.id === o.ra.id)) { seenRooms.add(o.ra.id); toast(`🏁 ${o.name} wants to race! Tab → Jobs → Join`); sfx.whoop(); }
+  }
+  function mpTick() {
+    if (!mp) return;
+    const M = members();
+    if (!mp.go && G.state === 'play') { if (M.some((o) => o.ra.go) || (M.length && M.length >= realOthers().length)) goRace(); }   // somebody pressed Start, or everybody is in
+    if (mp.go && !mp.fin && !(active && active.mp)) mp = null;   // left the race
+    else if (mp.fin && G.clock > mp.doneT) mp = null;              // the result stays up a while so the others see it
   }
 
   // ---------- taxi ----------
@@ -197,6 +252,7 @@ export function setupExtras(G) {
   function end(why) {
     if (!active) return;
     dropPed();
+    if (active.kind === 'race' && active.mp && mp && !mp.fin) mp = null;
     if (active.kind === 'race') for (const r of active.rivals) if (r.kind === 'racer') { r.kind = 'parked'; r.v = 0; }
     active = null; mark.visible = mark2.visible = false; if (why) toast(why); G.showMission();
   }
@@ -268,9 +324,19 @@ export function setupExtras(G) {
     const go = (f) => () => { closePhone(); f(); };
     if (tab === 'jobs') {
       box.append(row('Delivery battle', G.VS.on ? `Running: you delivered ${G.VS.score}. Most packages in 4½ minutes wins $1,000` : 'Most packages wins, against everyone online (or the bots). Superpowers, bumping and car stealing allowed', G.VS.on ? 'Leave' : 'Join', go(() => { if (active) end(''); G.VS.toggle(); }), false));
+      if (realOthers().length) {
+        if (!mp) {
+          box.append(row('🏁 Race other players', 'Starts when everybody online has joined, or press Start once one more player is in. Winner gets $1,000', 'Make', go(makeRoom)));
+          for (const q of lobbies()) box.append(row(`🏁 ${q.names[0]}'s race`, `${q.names.length} waiting. Join and it starts soon`, 'Join', go(() => joinRoom(q))));
+        } else if (!mp.go) {
+          const n = members().length;
+          box.append(row('🏁 Your race', `${n + 1} of ${realOthers().length + 1} players ready${n ? ': ' + members().map((o) => o.name).join(', ') : '. Waiting for others…'}`, 'Start', go(goRace), !n));
+          box.append(row('Leave the race', 'Cancel and go back', 'Leave', go(() => { mp = null; urgent = true; })));
+        }
+      }
       if (active) box.append(row(active.kind === 'race' ? 'Street race running' : 'Taxi shift running', 'Stop it and go back to your missions', 'Stop', go(() => end('Stopped.'))));
       else box.append(
-        row('Street race', `Entry ${money(100 + 50 * Math.min(6, S.wins))}, prize ${money((100 + 50 * Math.min(6, S.wins)) * 4 + 150)}. Three rivals. Won so far: ${S.wins}`, 'Race', go(startRace)),
+        row('Street race (computer rivals)', `Entry ${money(100 + 50 * Math.min(6, S.wins))}, prize ${money((100 + 50 * Math.min(6, S.wins)) * 4 + 150)}. Three rivals. Won so far: ${S.wins}`, 'Race', go(startRace)),
         row('Taxi shift', `Every happy passenger in a row pays more. Fares so far: ${S.fares}`, 'Start', go(startTaxi)));
       box.append(row('Best combo', `${S.bestCombo.toLocaleString()} points. Drift (Space while turning), near misses and jumps build it up; it pays out when you stop, and a crash loses it`));
     } else if (tab === 'garage') {
@@ -312,14 +378,17 @@ export function setupExtras(G) {
   return {
     showMission: () => { if (!active) G.showMission(); },
     S, combo, today, get active() { return active; }, get frozen() { return !!active && active.kind === 'race' && active.wait > 0; },
-    did, crash, style, startRace, startTaxi, end, openPhone, closePhone,
+    did, crash, style, startRace, startTaxi, end, openPhone, closePhone, peer,
+    data: () => (mp ? { ra: `${mp.id}.${mp.i}.${mp.j}.${mp.go}.${Math.min(99, mp.k)}.${mp.fin}` } : {}),
+    get urgent() { const u = urgent; urgent = false; return u; },
+    get mp() { return mp; }, makeRoom, joinRoom, goRace, lobbies,
     /** how the car you drive is tuned */
     tune: () => ({ acc: 1 + S.up.engine * 0.12, max: 1 + S.up.engine * 0.05, grip: 1 + S.up.tyres * 0.1, hurt: 1 - S.up.armour * 0.18, nos: 1 + S.up.nitro * 0.35 }),
-    tick(dt) { if (active) (active.kind === 'race' ? raceTick : taxiTick)(dt); comboTick(dt); eventTick(dt); if (mark.visible) mark.rotation.y += dt; P.nos = Math.min(100, P.nos + dt * 1.2); },
+    tick(dt) { mpTick(); if (active) (active.kind === 'race' ? raceTick : taxiTick)(dt); comboTick(dt); eventTick(dt); if (mark.visible) mark.rotation.y += dt; P.nos = Math.min(100, P.nos + dt * 1.2); },
     /** the line at the top of the screen while a job from the phone is running */
     text() {
       const a = active, pp = G.ppos(), d = (q) => Math.round(Math.hypot(q.x - pp.x, q.z - pp.z));
-      if (a.kind === 'race') return a.wait > 0 ? 'Get ready…' : `Position ${place()}/${1 + a.rivals.filter((r) => !r.out).length} · Checkpoint ${Math.min(a.k + 1, a.path.length)}/${a.path.length} · ${d(cpAt(Math.min(a.k, a.path.length - 1)))} m`;
+      if (a.kind === 'race') return a.wait > 0 ? 'Get ready…' : `Position ${place()}/${1 + (a.mp ? members().filter((o) => o.ra.go).length : a.rivals.filter((r) => !r.out).length)} · Checkpoint ${Math.min(a.k + 1, a.path.length)}/${a.path.length} · ${d(cpAt(Math.min(a.k, a.path.length - 1)))} m`;
       return a.stage === 1 ? `Taxi · Pick up the passenger · ${d(a.from)} m` : a.stage === 2 ? `Taxi · Drop off · ${d(a.to)} m · ${Math.max(0, Math.ceil(a.t))} s` : `Taxi · ${a.streak} in a row · earned ${money(a.earned)}`;
     },
     event: () => ev && (ev.kind === 'van' ? `Armoured van · ${Math.round(Math.hypot(ev.c.x - G.ppos().x, ev.c.z - G.ppos().z))} m · ${Math.ceil(ev.t)} s` : `Bag thief · ${Math.round(Math.hypot(ev.p.x - G.ppos().x, ev.p.z - G.ppos().z))} m · ${Math.ceil(ev.t)} s`),

@@ -47,3 +47,10 @@ Nobody can drive through another player, and traffic never drives through you. E
 shown as a green bar under each player's name. A hard hit sends the car flying with the driver still in it; it lands on its
 wheels and still drives. At zero health you are knocked out for four seconds, then you are back with full health.
 Stand next to a player's slow car and press E to steal it. A Shield stops bumps, bullets and stealing.
+
+## Racing other players
+Open the phone (Tab), go to Jobs and press Make next to Race other players. Everyone online gets a message and can press Join.
+The race starts by itself when everybody has joined, or press Start as soon as one more player is in. Everyone gets their own
+place on the starting grid and the same route of checkpoints. First to the last checkpoint wins $1,000. No computer rivals in these races.
+Other players show on the map as a purple circle with the first letter of their name.
+Cars never turn into burnt-out wrecks any more: a badly damaged car smokes for a moment and keeps driving.

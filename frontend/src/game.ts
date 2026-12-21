@@ -865,7 +865,8 @@ function exitCar(){const c=P.car;if(!c)return;c.m.rotation.z=0;c.air=null;c.onRa
 function useCar(){if(state!=='play')return;if(P.mode==='car'){if(P.car.air)return;if(P.alt>1){toast('Land first');return}exitCar();sfx.door();return}
  const c=nearCar();if(!c)return VS.steal();enterCar(c)}
 function enterCar(c){const taken=c.kind==='traffic';if(taken){addWanted(1);toast('Carjacked!')}c.kind='player';c.v=0;P.car=c;rodeType(c.t);P.mode='car';P.m.visible=!!VT[c.t].two;if(c.rider){c.rider.visible=false;if(taken)say(c.m,'Hey! My bike!')}if(!VT[c.t].two)sfx.door()}
-function wreck(c){c.kind='wreck';c.gone=25;c.m.traverse(o=>{if(o.isMesh&&!o.userData.blob)o.material=deadM});c.m.userData.wheels&&(c.m.userData.wheels.steer=0);if(c.lights)c.lights.length=0;sfx.boom();fxp.boom(c.x,(c.y||0)+.6,c.z);c.burn=9;if(P.car===c){exitCar();banner('WRECKED')}}
+function wreck(c){if(!c.van&&c.kind!=='police'){c.hp=VT[c.t].hp*.4;c.burn=2;c.v=0;fxp.sparks(c.x,.8,c.z,20);sfx.crash(.8);if(c===P.car){shake=.5;toast('Your engine is smoking, but the car still runs')}else if(c.kind!=='player')c.kind='parked';return}   // cars smoke for a moment but never break
+ c.kind='wreck';c.gone=25;c.m.traverse(o=>{if(o.isMesh&&!o.userData.blob)o.material=deadM});c.m.userData.wheels&&(c.m.userData.wheels.steer=0);if(c.lights)c.lights.length=0;sfx.boom();fxp.boom(c.x,(c.y||0)+.6,c.z);c.burn=9;if(P.car===c){exitCar();banner('WRECKED')}}
 // crashes: the car you hit is thrown up and away, spins, bounces, and lands as a burnt-out wreck
 function launch(o,c,imp,quiet){const dx=o.x-c.x,dz=o.z-c.z,L=Math.hypot(dx,dz)||1,fx=Math.sin(c.h)*.6+dx/L*.4,fz=Math.cos(c.h)*.6+dz/L*.4,push=imp*.85;
  const wasCop=o.kind==='police';if(o.rider)o.rider.visible=false;o.was=o.kind;o.kind='flying';o.v=0;o.y=o.m.position.y;o.rx=0;o.rz=0;o.m.rotation.order='YXZ';
@@ -1148,7 +1149,7 @@ function gunHud(){const g=P.gun&&P.guns[P.gun];
  const el=$('aim'),t=state==='play'&&P.target;if(t){av.set(t.x,(onWalk(t.x,t.z)?.3:0)+t.y,t.z).project(camera);el.style.left=(av.x+1)/2*VW+'px';el.style.top=(1-av.y)/2*VH+'px'}el.hidden=!t||av.z>1}
 
 // ---------- jobs from the phone, combos, garage, businesses and street events: see play/extras.ts ----------
-const EX=setupExtras({P,stats,cars,peds,scene,fx:fxp,toast,banner,sfx,speak,say,unlock,save,fade,spot,farFrom,marker,makeCar,makeAI,removeCar,pedMesh,dropMesh,knockDown,heat,ppos,onWalk,addXP,get VS(){return VS},
+const EX=setupExtras({P,stats,cars,peds,scene,fx:fxp,toast,banner,sfx,speak,say,unlock,save,fade,spot,farFrom,marker,makeCar,makeAI,removeCar,pedMesh,dropMesh,knockDown,heat,ppos,onWalk,addXP,get VS(){return VS},get others(){return others},enterCar,myName:()=>myName(),leave,
  get cash(){return cash},set cash(v){cash=v},get clock(){return clock},get state(){return state},set state(v){state=v},
  hideMission(){mPick.visible=mDrop.visible=false},showMission(){if(VS.on)return;mPick.visible=job.stage===1&&(job.kind==='deliver'||job.kind==='race');mDrop.visible=job.stage===2}});
 // ---------- playing against each other: delivery battle, superpowers, bumping, stealing cars. See play/versus.ts ----------
@@ -1380,22 +1381,25 @@ function seePeer(p){const q=p.presence||{},who=HEROES[q.who]?q.who:'maya';let o=
  if(!o.seen){o.x=o.tx;o.z=o.tz;o.h=o.th;o.seen=true}
  o.tag.textContent=`${VS.carries(o)?'📦 ':''}${o.pw==='s'?'🛡️ ':o.pw==='t'?'⚡ ':''}${o.name} · ${o.rk}${o.w?' '+'★'.repeat(o.w):''}`;
  if(q.say&&typeof q.say.s==='string'&&q.say.at!==o.said){o.said=q.say.at;say(o.veh||o.m,q.say.s.slice(0,40))}
- VS.peer(o,q)}
+ VS.peer(o,q);EX.peer(o,q.ra)}
 function dropPeer(id){const o=others.get(id);if(!o)return;scene.remove(o.m);if(o.veh)scene.remove(o.veh);o.tag.remove();others.delete(id)}
 function netTick(dt){botsTick(dt);
  for(const o of others.values()){const k=Math.min(1,dt*10),ox=o.x,oz=o.z;o.x+=(o.tx-o.x)*k;o.z+=(o.tz-o.z)*k;o.h=turn(o.h,o.th,k);const sp=Math.hypot(o.x-ox,o.z-oz)/Math.max(dt,1e-3);o.sp=(o.sp||0)+(Math.min(sp,60)-(o.sp||0))*Math.min(1,dt*4);
   const two=o.veh&&VT[o.vt].two;o.m.visible=!o.ghost&&(o.mode==='foot'||!!two);if(o.veh){o.veh.visible=!o.ghost;o.veh.position.set(o.x,o.y>.5?o.y:onWalk(o.x,o.z)?.3:0,o.z);o.veh.rotation.y=o.h}
   if(o.mode==='foot'){const r=animate(o.m,Math.min(sp,12),dt);o.m.position.set(o.x,(o.y||0)+(o.y?0:onWalk(o.x,o.z)?.3:0),o.z);o.m.rotation.set(r*.2,o.h,0)}
   else if(two){seatRider(o.m,{x:o.x,z:o.z,h:o.h,t:o.vt},0);ridePose(o.m,clock*sp*1.1,VT[o.vt].pedal)}}
- if(!net||((netT-=dt)>0&&!VS.urgent))return;netT=net.every||.1;const c=P.car;
- net.presence({x:+P.x.toFixed(2),z:+P.z.toFixed(2),h:+(P.mode==='car'?c.h:P.h).toFixed(3),y:+(P.roof?P.y:P.alt||0).toFixed(2),...VS.data(),...(P.mode==='car'?{x:+c.x.toFixed(2),z:+c.z.toFixed(2),t:c.t,c:c.col||0xffffff}:{}),
+ if(!net||((netT-=dt)>0&&!VS.urgent&&!EX.urgent))return;netT=net.every||.1;const c=P.car;
+ net.presence({x:+P.x.toFixed(2),z:+P.z.toFixed(2),h:+(P.mode==='car'?c.h:P.h).toFixed(3),y:+(P.roof?P.y:P.alt||0).toFixed(2),...VS.data(),...EX.data(),...(P.mode==='car'?{x:+c.x.toFixed(2),z:+c.z.toFixed(2),t:c.t,c:c.col||0xffffff}:{}),
   m:P.inside?'in':P.mode,who:P.who,n:myName(),lv:Math.min(level+1,9),rk:rankOf(xp),w:wanted}).catch(()=>{})}
 let listT=0;function netHud(){if(!net&&!bots.length&&!netState)return;const box=$('online');box.hidden=false;const L=[...others.values()],real=L.filter(o=>!o.bot).length;
  if(clock-listT>1||clock<listT){listT=clock;const bt=VS.board();box.firstChild.textContent=bt?`Delivery Battle · ${VS.clock()}`+(net&&real?` · ${real+1} players`:''):(netState||(net?(real?`Online now: ${real+1} players`:'Online: just you. Share the link to play together!'):'Offline'))+(bots.length?` · ${bots.length} bots (B hides)`:'');
  const ul=box.lastChild;ul.textContent='';if(bt)for(const[k,q]of bt.slice(0,8).entries()){const li=document.createElement('div');li.textContent=`${k+1}. ${q.name}${q.carry?' 📦':''}  ${q.sc}`;if(q.me)li.className='me';ul.appendChild(li)}else for(const o of[{name:myName()+' (you)',lv:Math.min(level+1,9),rk:RANKS[rankOf(xp)][1]},...L]){const li=document.createElement('div');li.textContent=`${o.name} · L${o.lv} · ${o.rk}`;ul.appendChild(li)}}
  for(const o of L){const v=o.veh||o.m;bv.set(o.x,(o.y||0)+(o.veh?(VT[o.vt].two?2.3:o.vt==='car'?2.2:3.6):2.4),o.z);const far=bv.distanceTo(camera.position)>90;bv.project(camera);const off=far||bv.z>1||!v.visible||o.ghost||P.inside;
   o.tag.style.display=off?'none':'';o.tag.style.setProperty('--hp',(o.hp??100)+'%');if(!off){o.tag.style.left=(bv.x+1)/2*VW+'px';o.tag.style.top=(1-bv.y)/2*VH+'px'}}}
-function netDots(){for(const o of others.values())if(o.mode!=='in'&&!o.ghost)dot(o.x,o.z,VS.carries(o)?7:o.bot?4:5,VS.carries(o)?'#ffa02f':o.bot?'#c9b6e8':'#9b5de5')}
+// other players on the map: a coloured circle with the first letter of their name
+function netDots(){mx.font='bold 17px Rubik,system-ui,sans-serif';mx.textAlign='center';mx.textBaseline='middle';
+ for(const o of others.values())if(o.mode!=='in'&&!o.ghost){const r=o.bot?10:13;dot(o.x,o.z,r+2,'#fff');dot(o.x,o.z,r,VS.carries(o)?'#ff8c1a':o.bot?'#8a76b0':'#9b5de5');
+  mx.fillStyle='#fff';mx.fillText(([...o.name.replace(/^🤖\s*/,'')][0]||'?').toUpperCase(),X(o.x),Y(o.z)+1)}}
 // On claude.ai the page's own "room" links players. Everywhere else (GitHub Pages, a file on your computer) players meet
 // through a free public message server (MQTT): each player posts where they are to neon-by-the-bay/v1/<room>/<their id>,
 // and listens to everyone else in the same room. Add ?room=myfriends to the link for a private-ish town of your own.
