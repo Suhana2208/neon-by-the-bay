@@ -1,6 +1,6 @@
 // Every kind of vehicle in town and how it drives.
 
-export type VehicleType = 'car' | 'truck' | 'bus' | 'moto' | 'bike';
+export type VehicleType = 'car' | 'sport' | 'truck' | 'bus' | 'moto' | 'bike';
 
 export interface VehicleSpec {
   /** top speed (metres per second) */
@@ -30,7 +30,8 @@ export interface VehicleSpec {
 }
 
 export const VT: Record<VehicleType, VehicleSpec> = {
-  car: { max: 42, acc: 16, turn: 1.7, r: 1.6, len: 2.2, wid: 1, cam: 11, camH: 5, hp: 100, ai: 13 },
+  car: { max: 42, acc: 17, turn: 1.7, r: 1.6, len: 2.2, wid: 1, cam: 9.5, camH: 4.2, hp: 100, ai: 13 },
+  sport: { max: 54, acc: 24, turn: 1.85, r: 1.6, len: 2.2, wid: 1, cam: 10, camH: 4.2, hp: 110, ai: 15 },
   truck: { max: 30, acc: 9, turn: 1.15, r: 2.2, len: 3.8, wid: 1.3, cam: 15, camH: 6.5, hp: 220, heavy: 1, ai: 11 },
   bus: { max: 25, acc: 7, turn: 0.95, r: 2.6, len: 5.7, wid: 1.35, cam: 18, camH: 7.5, hp: 260, heavy: 1, ai: 10 },
   moto: { max: 52, acc: 24, turn: 2.3, r: 0.9, len: 1.1, wid: 0.45, cam: 7, camH: 3.2, hp: 60, two: 1, ai: 14 },
@@ -40,6 +41,7 @@ export const VT: Record<VehicleType, VehicleSpec> = {
 /** What we call each vehicle on screen. */
 export const NAMES: Record<VehicleType, string> = {
   car: 'car',
+  sport: 'sports car',
   truck: 'truck',
   bus: 'bus',
   moto: 'motorbike',
@@ -47,7 +49,7 @@ export const NAMES: Record<VehicleType, string> = {
 };
 
 /** Paint colours for cars. */
-export const CAR_COLOURS = [0xff6b5b, 0x1fb5a8, 0xffd23f, 0xf7f4ee, 0x3a86ff, 0x2b2d42, 0xff9fb2, 0x8ac926, 0xff9f1c];
+export const CAR_COLOURS = [0xb3202c, 0xe9e9ea, 0x15171a, 0x8d9299, 0x1c3f73, 0x4a4f55, 0xc9ccd0, 0x5d1f26, 0x2f5d4a, 0xc27a1e, 0x6f8fa8];
 
 /** What gets parked by the roadside (more of a kind = more common). */
 export const PARKED: VehicleType[] = ['car', 'car', 'car', 'car', 'car', 'car', 'car', 'truck', 'moto', 'moto', 'bike', 'bike', 'bike', 'bike'];

@@ -48,6 +48,12 @@ GitHub Pages shows at the link above.
 | `src/data/shops.ts` | The 9 shops, all 32 items with prices, and what each shop sells where |
 | `src/data/missions.ts` | The 3 levels and their missions |
 | `src/data/progress.ts` | Ranks and achievements |
+| `src/data/extras.ts` | Cars for sale, upgrades, businesses, daily challenges (change the prices here) |
+| `src/play/extras.ts` | The phone (Tab): street races, taxi, garage, businesses, combos, nitro, daily challenges, street events |
+| `src/gfx/post.ts` | The camera look: soft contact shadows, reflections on wet roads, sun rays, glow, motion blur, film colours |
+| `src/gfx/materials.ts` | Real-looking rooms behind windows, wet roads, street-lamp light, cloth |
+| `src/gfx/cars.ts` | Car bodies made with maths: saloon, hatchback, 4x4, sports car |
+| `src/gfx/effects.ts` | Smoke, sparks, fire, rain, skid marks |
 | `src/shop/talk.ts` | Talking to the shopkeeper at the counter (and the Buy button for what they offer) |
 | `src/style.css` | How the buttons, menus and HUD look |
 

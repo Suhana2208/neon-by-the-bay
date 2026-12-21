@@ -26,6 +26,10 @@ export const A = {
   /** the car engine and the police siren: always running, just turned up and down */
   eng: null as unknown as Loop,
   sir: null as unknown as Loop,
+  /** squealing tyres and rain: noise that is always running, turned up and down */
+  loops: null as null | ((skid: number, rain: number) => void),
+  skidV: 0,
+  rainV: 0,
 };
 
 export interface Station {
@@ -86,6 +90,22 @@ export function audioInit(): void {
     };
     A.eng = loop('sawtooth', 400);
     A.sir = loop('square', 2200);
+    const noisy = (type: BiquadFilterType, f: number, q: number) => {
+      const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+      s.buffer = nb;
+      s.loop = true;
+      fl.type = type;
+      fl.frequency.value = f;
+      fl.Q.value = q;
+      g.gain.value = 0;
+      s.connect(fl);
+      fl.connect(g);
+      g.connect(A.master);
+      s.start();
+      return g;
+    };
+    const sq = noisy('bandpass', 1150, 9), ra = noisy('lowpass', 2600, 0.3);
+    A.loops = (skid, rain) => { sq.gain.setTargetAtTime(skid * 0.55, c.currentTime, 0.06); ra.gain.setTargetAtTime(rain * 0.075, c.currentTime, 0.3); };
     A.next = c.currentTime + 0.1;
     setInterval(sched, 25);
   } catch {
@@ -144,6 +164,8 @@ export const sfx = {
     tone(big ? 90 : small ? 220 : 150, t, big ? 0.25 : 0.1, 'square', (big ? 0.25 : 0.15) * vol, null, big ? 35 : 60);
   }),
   reload: () => play((t) => { tone(900, t, 0.04, 'square', 0.05); hiss(t + 0.03, 0.05, 0.15, 'highpass', 3000); tone(600, t + 0.35, 0.05, 'square', 0.06); hiss(t + 0.38, 0.06, 0.2, 'highpass', 2500); }),
+  whoosh: () => play((t) => hiss(t, 0.28, 0.22, 'bandpass', 700)),
+  thunder: () => play((t) => { hiss(t, 2.6, 0.5, 'lowpass', 190); hiss(t + 0.35, 2, 0.3, 'lowpass', 120); }),
   click: () => play((t) => tone(1800, t, 0.03, 'square', 0.05)),
   pickup: () => play((t) => [523, 784, 1047].forEach((f, i) => tone(f, t + i * 0.06, 0.15, 'square', 0.06))),
   hurt: () => play((t) => { tone(220, t, 0.15, 'sawtooth', 0.08, null, 120); hiss(t, 0.08, 0.15, 'lowpass', 800); }),

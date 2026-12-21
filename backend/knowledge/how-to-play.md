@@ -1,10 +1,10 @@
 # How to play Neon by the Bay
 
 ## Controls
-W, A, S, D or the arrow keys move and steer. Hold Shift to run on foot. E gets in or out of a vehicle and goes through doors.
+W, A, S, D or the arrow keys move and steer. Hold Shift to run on foot, or for nitro in a car. Tab opens the phone. E gets in or out of a vehicle and goes through doors.
 Space is the handbrake. Q changes the radio station. F or a mouse click shoots, R reloads and C switches gun. H is the horn.
 G switches character. T says "excuse me". N turns music on or off, M mutes all sound and P pauses. B turns the bots on or off.
-V switches the glow graphics on or off. Click the game to look around with the mouse, even up at the sky.
+V switches the graphics between cinematic, balanced and fast. Click the game to look around with the mouse, even up at the sky.
 
 ## Characters
 You can play as Maya Reyes, a courier who knows every shortcut in town; Leo Brooks, an ex-surfer who drives a little too fast;

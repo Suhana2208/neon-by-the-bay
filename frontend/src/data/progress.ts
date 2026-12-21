@@ -30,6 +30,13 @@ export const ACH = {
   jump: 'Stunt jump!',
   sleep: 'Home sweet home',
   legend: 'Bay legend: finish every level',
+  style: 'Style icon: a 5,000 point combo',
+  racer: 'First place: win a street race',
+  cabbie: 'Cabbie: drive 10 passengers',
+  owner: 'Keys please: buy a car',
+  boss: 'Boss: own a business',
+  heist: 'Jackpot: crack an armoured van',
+  hero: 'Hero: catch a bag thief',
 } as const;
 
 export type AchievementId = keyof typeof ACH;
