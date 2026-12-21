@@ -120,3 +120,14 @@ def test_battle_fields_reach_the_others():
     data |= {"m": "car", "who": "leo", "n": "Suhana", "g": "abc123", "pw": "f", "gr": "10020000", "hp": 64}
     data |= {"e1": "7|wrk|*|abc123|motorbike|16777215", "e2": "8|ok|abc123|car|16777215|1", "say": {"s": "Hi", "at": 1}}
     assert clean_presence(json.dumps({"t": "p", "d": data})) == data
+
+
+def test_voice_handshake_goes_to_one_player_only():
+    """A WebRTC offer from A reaches B (and only B), with A's id, so B can answer."""
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws/voice") as a, client.websocket_connect("/ws/voice") as b:
+            id_a, id_b = json.loads(a.receive_text())["id"], json.loads(b.receive_text())["id"]
+            offer = "v=0 " + "x" * 5000  # bigger than a presence may be
+            a.send_text(json.dumps({"t": "r", "to": id_b, "d": offer}, separators=(",", ":")))
+            got = json.loads(b.receive_text())
+            assert got == {"t": "r", "from": id_a, "d": offer}

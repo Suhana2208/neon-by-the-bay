@@ -378,7 +378,7 @@ export function setupExtras(G) {
   return {
     showMission: () => { if (!active) G.showMission(); },
     S, combo, today, get active() { return active; }, get frozen() { return !!active && active.kind === 'race' && active.wait > 0; },
-    did, crash, style, startRace, startTaxi, end, openPhone, closePhone, peer,
+    did, chal: (c) => [chal.prog[c.id] || 0, chal.done.includes(c.id)], crash, style, startRace, startTaxi, end, openPhone, closePhone, peer,
     data: () => (mp ? { ra: `${mp.id}.${mp.i}.${mp.j}.${mp.go}.${Math.min(99, mp.k)}.${mp.fin}` } : {}),
     get urgent() { const u = urgent; urgent = false; return u; },
     get mp() { return mp; }, makeRoom, joinRoom, goRace, lobbies,

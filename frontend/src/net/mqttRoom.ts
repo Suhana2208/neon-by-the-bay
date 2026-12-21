@@ -14,6 +14,7 @@ export type { Room } from './room';
 const SERVERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
 const GONE_AFTER_MS = 6000; // not heard from for this long = left (closed the laptop)
 const MAX_MESSAGE = 2000; // bytes; anything bigger is ignored
+const MAX_RELAY = 16000; // a voice-chat handshake is a few thousand bytes
 
 export async function mqttRoom(onStatus: (text: string) => void): Promise<Room> {
   // mqtt.js is only downloaded when it is needed (not on claude.ai)
@@ -29,6 +30,8 @@ export async function mqttRoom(onStatus: (text: string) => void): Promise<Room> 
   let cli: MqttClient | null = null;
   let listener: ((change: PeerChange) => void) | null = null;
   let fails = 0;
+  let relayFn: ((from: string, data: string) => void) | null = null;
+  const inbox = `${base}r/${id}`; // private messages to us (voice-chat handshakes)
 
   const emit = (ch: Partial<PeerChange>) => listener?.({ joined: [], updated: [], left: [], ...ch });
 
@@ -47,7 +50,7 @@ export async function mqttRoom(onStatus: (text: string) => void): Promise<Room> 
     c.on('connect', () => {
       onStatus('');
       fails = 0;
-      c.subscribe(base + '+');
+      c.subscribe([base + '+', inbox]);
     });
     c.on('error', () => {});
     c.on('close', () => {
@@ -62,6 +65,16 @@ export async function mqttRoom(onStatus: (text: string) => void): Promise<Room> 
       }
     });
     c.on('message', (topic, buf) => {
+      if (topic === inbox) {
+        if (buf.length > MAX_RELAY) return;
+        try {
+          const m = JSON.parse(new TextDecoder().decode(buf));
+          if (m && typeof m.f === 'string' && /^\w{1,16}$/.test(m.f) && typeof m.d === 'string') relayFn?.(m.f, m.d);
+        } catch {
+          /* not ours */
+        }
+        return;
+      }
       if (topic === me || !topic.startsWith(base) || buf.length > MAX_MESSAGE) return;
       const pid = topic.slice(base.length);
       if (!/^\w{1,16}$/.test(pid)) return;
@@ -111,6 +124,13 @@ export async function mqttRoom(onStatus: (text: string) => void): Promise<Room> 
     },
     onPeers(fn) {
       listener = fn;
+    },
+    id,
+    relay(to, data) {
+      if (cli?.connected && /^\w{1,16}$/.test(to)) cli.publish(`${base}r/${to}`, JSON.stringify({ f: id, d: data }));
+    },
+    onRelay(fn) {
+      relayFn = fn;
     },
   };
 }

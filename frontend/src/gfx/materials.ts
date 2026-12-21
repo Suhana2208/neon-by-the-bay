@@ -57,6 +57,27 @@ export function groundLook<T extends THREE.MeshStandardMaterial>(m: T, stain = 0
 }
 
 /**
+ * Beach sand: wind ripples, drier and damper patches, footprint-like dimples, bits of shell and pebbles.
+ * All worked out from the position, so the sand never repeats like a tiled picture.
+ */
+export function sandLook<T extends THREE.MeshStandardMaterial>(m: T): T {
+  m.onBeforeCompile = (sh) => {
+    world(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+ {vec2 p=vWp.xz;float big=nbN(p*.018)*.6+nbN(p*.07)*.4;                                   // large drier / darker patches
+  float ph=p.y*2.3+p.x*.35+nbN(p*.22)*5.+nbN(p*.9)*.8,rip=sin(ph);                      // wind ripples running along the beach
+  float fade=1.-smoothstep(25.,90.,distance(vWp,cameraPosition));
+  float dim=smoothstep(.62,.8,nbN(p*1.7+3.))*.5;                                           // dimples where people walked
+  vec2 q1=p*22.,q2=p*13.+7.;float bit=step(.975,nbH(floor(q1)))*step(length(fract(q1)-.5),.22),peb=step(.985,nbH(floor(q2)))*step(length(fract(q2)-.5),.2);   // tiny round shell bits and dark pebbles
+  vec3 c=diffuseColor.rgb*mix(vec3(1.06,1.03,.98),vec3(.9,.84,.76),big);
+  c*=1.+rip*.07*fade-dim*.08*fade;c=mix(c,vec3(.96,.93,.88),bit*fade*.8);c=mix(c,vec3(.42,.36,.3),peb*fade);
+  diffuseColor.rgb=c;}`);
+  };
+  m.customProgramCacheKey = () => 'sand';
+  return m;
+}
+
+/**
  * Building walls with real rooms behind the glass ("interior mapping"). For every window pixel we work out where your
  * line of sight would hit the back wall, side walls, floor or ceiling of a room 4 x 4 x 5 metres, and paint that.
  * No extra shapes are needed, yet the rooms move correctly as you walk past. At night some of them have the lights on.

@@ -22,6 +22,11 @@ export interface Room {
   every: number;
   presence(patch: Record<string, unknown>): Promise<void>;
   onPeers(fn: (change: PeerChange) => void): void;
+  /** our own id in the room (what the others know us by) */
+  id?: string;
+  /** sends a short private message to one other player (the voice-chat handshake) */
+  relay?(to: string, data: string): void;
+  onRelay?(fn: (from: string, data: string) => void): void;
 }
 
 export const makePeer = (id: string, presence: Record<string, unknown>): Peer => ({

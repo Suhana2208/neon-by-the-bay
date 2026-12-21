@@ -74,7 +74,10 @@ async def play(ws: WebSocket, room_name: str) -> None:
         await ws.send_text(json.dumps({"t": "hello", "id": player.id, "peers": room.snapshot(but=player.id)}, separators=(",", ":")))
         while True:
             raw = await asyncio.wait_for(ws.receive_text(), timeout=IDLE_TIMEOUT)
-            rooms.update(room, player, raw)
+            if raw.startswith('{"t":"r"'):
+                await rooms.relay(room, player, raw)   # voice-chat handshake for one other player
+            else:
+                rooms.update(room, player, raw)
     except (WebSocketDisconnect, asyncio.TimeoutError, RuntimeError):
         pass
     finally:

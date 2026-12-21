@@ -26,6 +26,7 @@ from typing import Any, Awaitable, Callable
 TICK = 0.1  # seconds between updates sent to players (10 per second)
 MAX_MESSAGE = 2000  # bytes: a presence message is normally about 200
 MAX_KEYS = 32  # a presence has about 25 fields (position, battle, race, gun, chat)
+MAX_RELAY = 16000  # bytes: a voice-chat handshake (WebRTC offer or answer) is a few thousand
 MAX_PLAYERS_PER_ROOM = 60
 MAX_ROOMS = 500
 RATE_PER_SECOND = 30  # a player may send this many messages a second (the game sends 10)
@@ -163,6 +164,27 @@ class Rooms:
             return False
         player.presence.update(patch)
         room.changed.add(player.id)
+        return True
+
+    async def relay(self, room: Room, player: Player, raw: str) -> bool:
+        """Passes a voice-chat handshake from one player to one other player in the same room.
+
+        The voice itself never goes through this server: once the two browsers have swapped these
+        messages they talk to each other directly (WebRTC)."""
+        if len(raw.encode("utf-8")) > MAX_RELAY or not player.allow_message():
+            return False
+        try:
+            msg = json.loads(raw)
+        except ValueError:
+            return False
+        to, data = msg.get("to") if isinstance(msg, dict) else None, msg.get("d") if isinstance(msg, dict) else None
+        target = room.players.get(to) if isinstance(to, str) else None
+        if target is None or target is player or not isinstance(data, str):
+            return False
+        try:
+            await target.send(json.dumps({"t": "r", "from": player.id, "d": data}, separators=(",", ":")))
+        except Exception:  # their connection just broke; their own handler cleans up
+            return False
         return True
 
     def leave(self, room: Room, player: Player) -> None:

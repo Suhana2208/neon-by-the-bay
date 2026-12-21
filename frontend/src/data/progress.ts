@@ -3,11 +3,11 @@
 /** [XP needed, rank name] */
 export const RANKS: [number, string][] = [
   [0, 'Rookie'],
-  [300, 'Street runner'],
-  [900, 'Hustler'],
-  [2000, 'Wheelman'],
-  [4000, 'Kingpin'],
-  [7500, 'Bay legend'],
+  [200, 'Street runner'],
+  [650, 'Hustler'],
+  [1500, 'Wheelman'],
+  [3000, 'Kingpin'],
+  [5500, 'Bay legend'],
 ];
 
 /** Which rank (0 = Rookie) you have with this much XP. */

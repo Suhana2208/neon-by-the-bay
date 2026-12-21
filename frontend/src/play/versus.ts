@@ -127,7 +127,7 @@ export function setupVersus(G) {
     safeT = G.clock + 0.8; sfx.crash(Math.min(1, f / 30)); G.shake(0.35); G.ouch();
     if (c) {
       c.hp -= f * 1.3;
-      if (f >= hardHit(c.t)) { safeT = G.clock + 2.5; if (lose()) tell('pkg', o.gid); toss(c, o, f); banner('SENT FLYING!'); toast(`${o.name} sent you flying! Your car still works`); }
+      if (f >= hardHit(c.t)) { safeT = G.clock + 2.5; if (lose()) tell('pkg', o.gid); toss(c, o, f); sfx.flung(); banner('SENT FLYING!'); toast(`${o.name} sent you flying! Your car still works`); }
       else { P.slowT = 2.5; c.v *= 0.4; const a = Math.atan2(c.x - o.tx, c.z - o.tz), x = c.x + Math.sin(a) * 0.8, z = c.z + Math.cos(a) * 0.8; if (!G.hit(x, z, VT[c.t].r)) { c.x = x; c.z = z; } toast(`${o.name} bumped you: slower for a moment`); }
       if (c.hp <= 0) { c.hp = 1; knockout(o); }
     } else {
@@ -146,7 +146,7 @@ export function setupVersus(G) {
   function gotShot(o, n) {
     if (!canHurt(o, 70)) return;
     if (shielded(o)) return;
-    const c = P.mode === 'car' ? P.car : null; G.ouch();
+    const c = P.mode === 'car' ? P.car : null; G.ouch(); sfx.thud(); if (Math.random() < 0.5) sfx.whiz();
     if (c) { c.hp -= n * 0.5; if (c.hp <= 0) { c.hp = 1; knockout(o); } }
     else { P.hp -= n * 0.45; if (P.hp <= 0) { P.hp = 0; knockout(o); } }
   }

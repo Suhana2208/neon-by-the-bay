@@ -171,6 +171,21 @@ export const sfx = {
   hurt: () => play((t) => { tone(220, t, 0.15, 'sawtooth', 0.08, null, 120); hiss(t, 0.08, 0.15, 'lowpass', 800); }),
   // police "whoop whoop"
   whoop: () => play((t) => { for (let k = 0; k < 2; k++) { tone(450, t + k * 0.6, 0.3, 'square', 0.07, null, 1300); tone(1300, t + k * 0.6 + 0.3, 0.28, 'square', 0.07, null, 450); } }),
+  // eating and drinking: a wet slurp (ice cream, drinks), a crunchy bite, a gulp
+  slurp: () => play((t) => { for (let k = 0; k < 3; k++) hiss(t + k * 0.09, 0.12, 0.22, 'bandpass', 900 + k * 500); tone(520, t, 0.32, 'sine', 0.05, null, 260); }),
+  crunch: () => play((t) => { for (let k = 0; k < 4; k++) hiss(t + k * 0.05, 0.05, 0.3, 'highpass', 2500 + Math.random() * 2500); }),
+  gulp: () => play((t) => { tone(300, t, 0.12, 'sine', 0.2, null, 140); tone(260, t + 0.2, 0.12, 'sine', 0.18, null, 120); }),
+  // a bullet flying just past you, and one that hits you
+  whiz: () => play((t) => { tone(2600, t, 0.16, 'sawtooth', 0.04, null, 700); hiss(t, 0.14, 0.18, 'bandpass', 3500); }),
+  thud: () => play((t) => { tone(95, t, 0.18, 'sine', 0.5, null, 45); hiss(t, 0.1, 0.4, 'lowpass', 600); }),
+  // your car is sent flying: rising wind, a metal crunch, a deep slow boom
+  flung: () => play((t) => { hiss(t, 1.1, 0.35, 'bandpass', 500); tone(180, t, 0.9, 'sawtooth', 0.06, null, 900); hiss(t + 0.02, 0.5, 0.5, 'lowpass', 1500); tone(55, t, 1.4, 'sine', 0.55, null, 28); for (let k = 0; k < 5; k++) hiss(t + 0.03 + k * 0.04, 0.08, 0.3, 'highpass', 3000); }),
+  // knocked out: a heavy hit, then a falling tone like everything slowing down
+  knocked: () => play((t) => { tone(60, t, 1.2, 'sine', 0.6, null, 22); hiss(t, 0.9, 0.5, 'lowpass', 400); tone(660, t + 0.1, 1.3, 'triangle', 0.08, null, 110); tone(880, t + 0.2, 1.1, 'sine', 0.04, null, 140); }),
+  jump: () => play((t) => { hiss(t, 0.08, 0.12, 'lowpass', 900); tone(240, t, 0.12, 'sine', 0.06, null, 420); }),
+  land: () => play((t) => { hiss(t, 0.09, 0.2, 'lowpass', 500); }),
+  rung: () => play((t) => { tone(1240 + Math.random() * 200, t, 0.09, 'triangle', 0.04); hiss(t, 0.03, 0.1, 'highpass', 4000); }),
+  cash: () => play((t) => { [1319, 1760, 2093].forEach((f, i) => tone(f, t + i * 0.05, 0.12, 'square', 0.05)); hiss(t, 0.06, 0.08, 'highpass', 6000); }),
 };
 
 /** A real voice, using the browser's built-in text-to-speech. */

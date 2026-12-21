@@ -56,3 +56,14 @@ Other players show on the map as a purple circle with the first letter of their 
 Cars never turn into burnt-out wrecks any more: a badly damaged car smokes for a moment and keeps driving.
 When another player holds a gun you see it in their hand, and every shot shows a flash and a bullet line.
 A flying car never comes down on a roof or in an alley: it glides to the nearest road and lands there.
+
+## New things to do
+- Coins float above the streets. Grab one for $10; grab the next within 5 seconds for a combo, up to x5 ($50 a coin).
+- Today's three challenges are always shown on the left of the screen, under your name. Finish all three for a $1,000 bonus.
+- Press Space to jump. You can walk up the stunt ramps on foot too.
+- Ladders on buildings: press E and you climb rung by rung. Hold W to climb faster, S to go back.
+- Food and drinks you buy stay in your hand. Press F to take a bite or a sip; every bite heals a little. Ice cream slurps!
+- At home: lie down on the bed (E, then E again to sleep till morning) or sit on the sofa and watch TV. Q changes the channel: Bay News, Toon Time, Sports 24, Music Hits.
+- Voice chat: press the microphone button or Y to talk to the other players in your room. It works on the GitHub link.
+- Hold a mouse button and drag to look around.
+

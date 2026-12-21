@@ -31,6 +31,7 @@ export function serverRoom(server: string, onStatus: (text: string) => void): Pr
   let ws: WebSocket | null = null;
   let listener: ((change: PeerChange) => void) | null = null;
   let everOpen = false;
+  let relayFn: ((from: string, data: string) => void) | null = null;
 
   const emit = (ch: Partial<PeerChange>) => listener?.({ joined: [], updated: [], left: [], ...ch });
   const send = () => {
@@ -38,14 +39,21 @@ export function serverRoom(server: string, onStatus: (text: string) => void): Pr
   };
 
   // the server tells us about other players: everyone at the start ("hello"), then what changed ("s")
+  const room = {} as Room;
   const onMessage = (ev: MessageEvent) => {
-    let msg: { t?: string; peers?: Record<string, unknown>; left?: unknown };
+    let msg: { t?: string; peers?: Record<string, unknown>; left?: unknown; id?: unknown; from?: unknown; d?: unknown };
     try {
       msg = JSON.parse(String(ev.data));
     } catch {
       return;
     }
     if (!msg || typeof msg !== 'object') return;
+    if (msg.t === 'r') {
+      // a private message from one player (voice-chat handshake)
+      if (typeof msg.from === 'string' && typeof msg.d === 'string') relayFn?.(msg.from, msg.d);
+      return;
+    }
+    if (msg.t === 'hello' && typeof msg.id === 'string') room.id = msg.id;
     const peers = msg.peers && typeof msg.peers === 'object' ? msg.peers : {};
     const ch: PeerChange = { joined: [], updated: [], left: [] };
     for (const [id, q] of Object.entries(peers)) {
@@ -64,7 +72,7 @@ export function serverRoom(server: string, onStatus: (text: string) => void): Pr
   };
 
   return new Promise<Room>((resolve, reject) => {
-    const room: Room = {
+    Object.assign(room, {
       every: 0.1,
       presence(patch) {
         Object.assign(pres, patch);
@@ -74,7 +82,13 @@ export function serverRoom(server: string, onStatus: (text: string) => void): Pr
       onPeers(fn) {
         listener = fn;
       },
-    };
+      relay(to, data) {
+        if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'r', to, d: data }));
+      },
+      onRelay(fn: (from: string, data: string) => void) {
+        relayFn = fn;
+      },
+    } as Room);
 
     const connect = () => {
       onStatus(everOpen ? 'Reconnecting…' : 'Connecting to the game server…');
