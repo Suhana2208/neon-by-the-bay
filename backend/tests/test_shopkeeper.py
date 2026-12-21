@@ -23,7 +23,7 @@ def talk_body(message="Hi!", **extra):
 def fake_vector(text):
     """A pretend embedding: counts a few topic words, so texts about the same thing point the same way."""
     t = text.lower()
-    topics = [("hurt", "health", "first-aid"), ("police", "star"), ("taco", "burrito"), ("music", "record")]
+    topics = [("hurt", "health", "first-aid"), ("police", "stars"), ("taco", "burrito"), ("music", "record")]
     return [sum(t.count(w) for w in words) + 0.01 for words in topics]
 
 

@@ -36,7 +36,7 @@ RRF_K = 60  # the usual constant for reciprocal rank fusion
 QUERY_WAIT = 1.5  # seconds to wait for the meaning search; slower than that, keyword search answers alone
 
 STOP_WORDS = set(
-    "a an and are as at be but by can do does for from get got has have he her him his how i if in is it its me my "
+    "a after an and are as at be but by can do does for from get got has have he her him his how i if in is it its me my "
     "of on or our she so that the their them then there they this to up was we what when where which who why will "
     "with you your yours".split()
 )
