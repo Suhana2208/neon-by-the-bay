@@ -1,5 +1,6 @@
 // All the sound in the game, made with maths by the browser (Web Audio): nothing is downloaded.
-// Sound effects, the car engine, the police siren and three radio stations.
+// Sound effects, engines (each kind of vehicle has its own), the police siren and three radio stations.
+// The music can be switched off on its own (🎵 button or N): engines, crashes and voices keep playing.
 
 import { pick } from '../util';
 
@@ -14,8 +15,8 @@ export const A = {
   ctx: null as AudioContext | null,
   /** sound on/off (M key) */
   on: true,
-  /** background music on/off (N key) */
-  mus: true,
+  /** background music on/off (🎵 button or N key); remembered for next time */
+  mus: (() => { try { return localStorage.getItem('neon-bay-music') !== 'off'; } catch { return true; } })(),
   /** which radio station is playing (0 = off) */
   st: 1,
   step: 0,
@@ -23,11 +24,13 @@ export const A = {
   master: null as unknown as GainNode,
   radio: null as unknown as GainNode,
   noise: null as unknown as AudioBuffer,
-  /** the car engine and the police siren: always running, just turned up and down */
-  eng: null as unknown as Loop,
+  /** your engine, and the engine of the nearest car, bus or bike going past */
+  me: null as unknown as EngineVoice,
+  near: null as unknown as EngineVoice,
+  /** the police siren: always running, just turned up and down */
   sir: null as unknown as Loop,
-  /** squealing tyres and rain: noise that is always running, turned up and down */
-  loops: null as null | ((skid: number, rain: number) => void),
+  /** squealing tyres, rain and tyre noise on the road: noise that is always running, turned up and down */
+  loops: null as null | ((skid: number, rain: number, road?: number) => void),
   skidV: 0,
   rainV: 0,
 };
@@ -66,8 +69,16 @@ export function audioInit(): void {
     const c = new (W.AudioContext || W.webkitAudioContext!)();
     A.ctx = c;
     A.master = c.createGain();
-    A.master.gain.value = 0.8;
-    A.master.connect(c.destination);
+    A.master.gain.value = 0.6;
+    // a limiter at the end: many loud sounds at once (a pile-up) get squeezed instead of crackling
+    const lim = c.createDynamicsCompressor();
+    lim.threshold.value = -8;
+    lim.knee.value = 6;
+    lim.ratio.value = 10;
+    lim.attack.value = 0.003;
+    lim.release.value = 0.2;
+    A.master.connect(lim);
+    lim.connect(c.destination);
     A.radio = c.createGain();
     A.radio.gain.value = 0;
     A.radio.connect(A.master);
@@ -88,7 +99,8 @@ export function audioInit(): void {
       o.start();
       return { o, fl, g };
     };
-    A.eng = loop('sawtooth', 400);
+    A.me = engineVoice(c);
+    A.near = engineVoice(c);
     A.sir = loop('square', 2200);
     const noisy = (type: BiquadFilterType, f: number, q: number) => {
       const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
@@ -104,13 +116,113 @@ export function audioInit(): void {
       s.start();
       return g;
     };
-    const sq = noisy('bandpass', 1150, 9), ra = noisy('lowpass', 2600, 0.3);
-    A.loops = (skid, rain) => { sq.gain.setTargetAtTime(skid * 0.55, c.currentTime, 0.06); ra.gain.setTargetAtTime(rain * 0.075, c.currentTime, 0.3); };
+    const sq = noisy('bandpass', 1150, 9), ra = noisy('lowpass', 2600, 0.3), rd = noisy('lowpass', 620, 0.7);
+    A.loops = (skid, rain, road = 0) => {
+      const t = c.currentTime;
+      sq.gain.setTargetAtTime(skid * 0.55, t, 0.06);
+      ra.gain.setTargetAtTime(rain * 0.075, t, 0.3);
+      rd.gain.setTargetAtTime(road * 0.12, t, 0.15);
+    };
     A.next = c.currentTime + 0.1;
     setInterval(sched, 25);
   } catch {
     A.ctx = null;
   }
+}
+
+/** A soft "saturation" curve: loud sound gets rounded off instead of clipping, which also adds grit to engines. */
+function softClip(k: number): Float32Array<ArrayBuffer> {
+  const n = 512, a = new Float32Array(n), d = Math.tanh(k);
+  for (let i = 0; i < n; i++) a[i] = Math.tanh(k * ((i / (n - 1)) * 2 - 1)) / d;
+  return a;
+}
+
+// ---------- engines ----------
+// An engine is a deep buzzing note (the cylinders firing) plus a note an octave lower (rumble) plus rushing noise
+// (air and exhaust), all through a filter that opens up as the engine revs. Each kind of vehicle has its own range:
+// a bus or truck is slow and deep, a sports car high and sharp, a motorbike a thin high buzz.
+interface EngSpec { idle: number; top: number; gears: number; sub: number; roar: number; bright: number; vol: number; wave: OscillatorType; pop: number }
+const ENG: Record<string, EngSpec> = {
+  car: { idle: 27, top: 140, gears: 5, sub: 0.55, roar: 0.35, bright: 1, vol: 1, wave: 'sawtooth', pop: 0 },
+  sport: { idle: 36, top: 205, gears: 6, sub: 0.4, roar: 0.55, bright: 1.45, vol: 1.15, wave: 'sawtooth', pop: 1 },
+  truck: { idle: 19, top: 74, gears: 8, sub: 1, roar: 0.6, bright: 0.6, vol: 1.2, wave: 'sawtooth', pop: 0 },
+  bus: { idle: 17, top: 64, gears: 6, sub: 1, roar: 0.5, bright: 0.55, vol: 1.2, wave: 'sawtooth', pop: 0 },
+  moto: { idle: 44, top: 270, gears: 5, sub: 0.25, roar: 0.45, bright: 1.9, vol: 0.85, wave: 'square', pop: 1 },
+};
+/** the engine sound for a vehicle type (bicycles have none) */
+export const engOf = (t: string): string => (ENG[t] ? t : 'car');
+
+/** Which gear the engine is in at this speed and how high it revs in it: [gear, rpm 0..1].
+ *  Low gears are short, high gears long, and the revs drop each time it changes up. */
+export function gearRpm(t: string, speed: number, max: number): [number, number] {
+  const e = ENG[engOf(t)], n = e.gears, s = Math.min(1.05, Math.abs(speed) / max), edge = (g: number) => (g / n) ** 1.35;
+  let g = 0;
+  while (g < n - 1 && s > edge(g + 1)) g++;
+  const f = Math.min(1.1, (s - edge(g)) / (edge(g + 1) - edge(g)));
+  return [g, g ? 0.36 + 0.6 * f : 0.07 + 0.88 * f];
+}
+
+export interface EngineVoice {
+  /** t: vehicle type, rpm 0..1, load 0..1 (how hard the throttle is pressed), level: loudness (0 = silent),
+   *  pan: -1 left .. 1 right, pitch: extra pitch (a car coming towards you sounds higher), gear: to hear gear changes */
+  set(t: string, rpm: number, load: number, level: number, pan?: number, pitch?: number, gear?: number): void;
+}
+function engineVoice(c: AudioContext): EngineVoice {
+  const o1 = c.createOscillator(), o2 = c.createOscillator(), n = c.createBufferSource();
+  const g1 = c.createGain(), g2 = c.createGain(), gn = c.createGain(), bp = c.createBiquadFilter(), lp = c.createBiquadFilter(), sh = c.createWaveShaper(), out = c.createGain();
+  const pn = 'createStereoPanner' in c ? c.createStereoPanner() : null;
+  o2.type = 'square';
+  n.buffer = A.noise;
+  n.loop = true;
+  bp.type = 'bandpass';
+  bp.Q.value = 1.2;
+  lp.type = 'lowpass';
+  lp.Q.value = 3; // a little resonance gives the growl
+  sh.curve = softClip(2.2);
+  g1.gain.value = 0.55;
+  out.gain.value = 0;
+  o1.connect(g1);
+  o2.connect(g2);
+  n.connect(bp);
+  bp.connect(gn);
+  for (const x of [g1, g2, gn]) x.connect(lp);
+  lp.connect(sh);
+  sh.connect(out);
+  if (pn) { out.connect(pn); pn.connect(A.master); } else out.connect(A.master);
+  o1.start();
+  o2.start();
+  n.start();
+  let kind = '', lastG = 0, dipT = 0, silent = true;
+  return {
+    set(t, rpm, load, level, pan = 0, pitch = 1, gear = 0) {
+      const now = c.currentTime;
+      // a bad number would stop the sound system with an error, so anything odd counts as "nothing"
+      if (!(rpm >= 0)) rpm = 0;
+      if (!(load >= 0)) load = 0;
+      if (!(pitch > 0)) pitch = 1;
+      if (!(pan >= -1 && pan <= 1)) pan = 0;
+      if (!(level > 0)) {
+        if (!silent) out.gain.setTargetAtTime(0, now, 0.08);
+        silent = true;
+        lastG = 0;
+        return;
+      }
+      silent = false;
+      const e = ENG[engOf(t)];
+      if (t !== kind) { kind = t; o1.type = e.wave; lastG = gear; }
+      if (gear > lastG) { dipT = now + 0.11; if (e.pop && load > 0.5) play((q) => { hiss(q + 0.03, 0.06, 0.22, 'lowpass', 700); tone(85, q + 0.03, 0.06, 'square', 0.05); }); } // changing up: a short dip (and a crackle from sporty exhausts)
+      lastG = gear;
+      const f = (e.idle + (e.top - e.idle) * rpm) * pitch, dip = now < dipT;
+      o1.frequency.setTargetAtTime(f, now, 0.045);
+      o2.frequency.setTargetAtTime(f / 2, now, 0.045);
+      bp.frequency.setTargetAtTime(300 + f * 3.5, now, 0.05);
+      lp.frequency.setTargetAtTime((350 + rpm * 2300 * e.bright) * (0.6 + 0.4 * load), now, 0.05); // never below ~300 Hz, so small speakers still play it
+      g2.gain.setTargetAtTime(0.5 * e.sub, now, 0.05);
+      gn.gain.setTargetAtTime(e.roar * (0.2 + 0.8 * load), now, 0.05);
+      out.gain.setTargetAtTime(level * e.vol * (0.45 + 0.45 * rpm) * (0.65 + 0.35 * load) * (dip ? 0.4 : 1), now, dip ? 0.015 : 0.05);
+      if (pn) pn.pan.setTargetAtTime(pan, now, 0.06);
+    },
+  };
 }
 
 /** A single beep: frequency f at time t for dur seconds (slide = glide to this frequency). */
@@ -151,12 +263,28 @@ const play = (f: (t: number) => void) => {
 export const sfx = {
   coin: () => play((t) => { tone(988, t, 0.08, 'square', 0.07); tone(1319, t + 0.07, 0.2, 'square', 0.07); }),
   pay: () => play((t) => [784, 988, 1175, 1568].forEach((f, i) => tone(f, t + i * 0.09, 0.3, 'square', 0.07))),
-  crash: (k: number) => play((t) => { hiss(t, 0.35, 0.3 * k, 'lowpass', 900); tone(110, t, 0.25, 'sine', 0.35 * k, null, 40); }),
+  // a crash: a deep thump, crunching and tearing metal, panels ringing, and on a big hit breaking glass and bits falling
+  crash: (k: number) => play((t) => {
+    k = Math.min(1.2, k);
+    tone(95, t, 0.35, 'sine', 0.55 * k, null, 32);
+    hiss(t, 0.45, 0.42 * k, 'lowpass', 1100);
+    for (let i = 0; i < 4; i++) hiss(t + 0.015 + i * 0.035 + Math.random() * 0.02, 0.07, 0.28 * k, 'bandpass', 1400 + Math.random() * 2600);
+    for (const f of [415, 587, 932]) tone(f * (0.95 + Math.random() * 0.1), t + 0.01, 0.5 + Math.random() * 0.3, 'triangle', 0.035 * k);
+    if (k > 0.55) for (let i = 0; i < 9; i++) hiss(t + 0.04 + Math.random() * 0.45, 0.04, 0.15 * k, 'highpass', 5000 + Math.random() * 3000);
+    hiss(t + 0.18 + Math.random() * 0.1, 0.25, 0.12 * k, 'bandpass', 600);
+  }),
+  // the "pssssh" of a bus or truck's air brakes when it stops
+  airbrake: () => play((t) => { tone(1300, t, 0.02, 'square', 0.03); hiss(t + 0.02, 0.9, 0.2, 'highpass', 2600); hiss(t + 0.02, 0.5, 0.1, 'bandpass', 4300); }),
   boom: () => play((t) => { hiss(t, 1.4, 0.6, 'lowpass', 500); tone(70, t, 0.9, 'sine', 0.5, null, 25); }),
   alert: () => play((t) => { tone(440, t, 0.15, 'sawtooth', 0.06); tone(330, t + 0.15, 0.28, 'sawtooth', 0.06); }),
   bust: () => play((t) => [392, 311, 233].forEach((f, i) => tone(f, t + i * 0.3, i < 2 ? 0.3 : 0.7, 'sawtooth', 0.08))),
   door: () => play((t) => { hiss(t, 0.07, 0.25, 'bandpass', 1200); tone(180, t + 0.05, 0.08, 'square', 0.05); }),
-  horn: () => play((t) => { tone(370, t, 0.4, 'square', 0.06); tone(466, t, 0.4, 'square', 0.06); }),
+  // every vehicle has its own horn: a deep blast on a bus or truck, a short beep on a motorbike, a bell on a bicycle
+  horn: (kind = 'car') => play((t) => {
+    if (kind === 'bike') { for (const k of [0, 0.16]) { tone(2350, t + k, 0.25, 'triangle', 0.07); tone(3520, t + k, 0.18, 'sine', 0.03); } return; }
+    const big = kind === 'truck' || kind === 'bus', d = big ? 0.75 : kind === 'moto' ? 0.25 : 0.4;
+    for (const f of big ? [196, 247] : kind === 'moto' ? [520, 620] : [370, 466]) tone(f, t, d, big ? 'sawtooth' : 'square', big ? 0.08 : 0.06);
+  }),
   till: () => play((t) => { tone(1568, t, 0.08, 'square', 0.06); tone(2093, t + 0.08, 0.3, 'square', 0.06); hiss(t + 0.02, 0.12, 0.08, 'highpass', 5000); }),
   shot: (id: string, vol = 1) => play((t) => {
     const big = id === 'shotgun', small = id === 'smg';
@@ -205,7 +333,7 @@ export function speak(text: string): void {
 /** The radio: plans the next few beats of music ahead of time, 40 times a second. */
 function sched(): void {
   const c = A.ctx!, s = STATIONS[A.st];
-  if (!s || c.state !== 'running') {
+  if (!s || !A.mus || c.state !== 'running') { // music off: nothing is played at all (and it costs nothing)
     A.next = c.currentTime + 0.05;
     return;
   }

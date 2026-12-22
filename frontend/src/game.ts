@@ -7,7 +7,7 @@ import { N, B, R, C, W, DX, DZ } from './world/constants';
 import { mqttRoom } from './net/mqttRoom';
 import { gameServerUrl, serverRoom } from './net/serverRoom';
 import { setupVoice } from './net/voice';
-import { A, STATIONS, audioInit, sfx, speak } from './audio/audio';
+import { A, STATIONS, audioInit, sfx, speak, gearRpm, engOf } from './audio/audio';
 import { VT, NAMES, CAR_COLOURS, PARKED, TRAFFIC } from './data/vehicles';
 import { HEROES } from './data/heroes';
 import { GUNS } from './data/guns';
@@ -491,20 +491,21 @@ plantAll();seedRand(null);
 // The paint is a bit metallic and smooth, so it reflects the sky.
 const wheelM=new THREE.MeshStandardMaterial({color:0x161616,roughness:.9}),glassM=new THREE.MeshStandardMaterial({color:0x0a0e12,metalness:.25,roughness:.03,envMapIntensity:1.5}),brakeM=new THREE.MeshStandardMaterial({color:0xa00d12,emissive:0xff1a1a,emissiveIntensity:4}),deadM=mat(0x2a2522);
 const rimM=new THREE.MeshStandardMaterial({color:0x8d939b,metalness:.85,roughness:.35}),trimM=new THREE.MeshStandardMaterial({color:0x1a1c1f,roughness:.6});
-const lampM=new THREE.MeshStandardMaterial({color:0xfff6d8,emissive:0xfff2d0,emissiveIntensity:.3,toneMapped:false}),tailM=new THREE.MeshStandardMaterial({color:0x8a0d12,emissive:0xff1a1a,emissiveIntensity:.25,roughness:.3});
+const lampM=new THREE.MeshStandardMaterial({color:0xfff6d8,emissive:0xfff2d0,emissiveIntensity:.3,toneMapped:false}),tailM=new THREE.MeshStandardMaterial({color:0x8a0d12,emissive:0xff1a1a,emissiveIntensity:.5,roughness:.3});
 const plateM=new THREE.MeshStandardMaterial({roughness:.5,map:tex(64,16,g=>{g.fillStyle='#f4f4f0';g.fillRect(0,0,64,16);g.fillStyle='#1b2a6b';g.font='bold 11px Arial,sans-serif';g.textAlign='center';g.fillText('BAY '+Math.floor(rnd(100,999)),32,12)})});
 const blobT=tex(64,64,g=>{const r=g.createRadialGradient(32,32,4,32,32,32);r.addColorStop(0,'rgba(0,0,0,.55)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,64,64)});
 const blobM=new THREE.MeshBasicMaterial({map:blobT,transparent:true,depthWrite:false});
 const policeSideM=new THREE.MeshStandardMaterial({roughness:.35,metalness:.4,map:tex(256,64,g=>{g.fillStyle='#151b33';g.fillRect(0,0,256,64);g.fillStyle='#fff';g.font='bold 34px Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('POLICE',128,34)})});
-const paintM={},paint=c=>paintM[c]||(paintM[c]=lampLit(new THREE.MeshPhysicalMaterial({color:new THREE.Color(c).multiplyScalar(.8),metalness:.38,roughness:.42,clearcoat:1,clearcoatRoughness:.035,envMapIntensity:1.25})));   // metallic paint under a clear, glossy lacquer
+const paintM={},paint=c=>paintM[c]||(paintM[c]=lampLit(new THREE.MeshPhysicalMaterial({color:new THREE.Color(c).multiplyScalar(.8),metalness:.45,roughness:.32,clearcoat:1,clearcoatRoughness:.02,envMapIntensity:1.5})));   // metallic paint under a clear, mirror-like lacquer
+const drlM=new THREE.MeshBasicMaterial({color:new THREE.Color(0xe8f4ff).multiplyScalar(1.8),toneMapped:false});   // white LED running lights: always on, they glow
 const CARG={};{
  CARG.blob=new THREE.PlaneGeometry(2.8,5.2);CARG.blob.rotateX(-Math.PI/2)}
 function carMesh(col,police,style){const g=new THREE.Group(),add=(geo,m,x=0,y=0,z=0,sh=true)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=sh;o.receiveShadow=true;g.add(o);return o};
  const q=carParts(style||(police?'sedan':styleOf(col)));g.rotation.order='YXZ';
- add(q.paint,paint(col));add(q.glass,glassM);add(q.trim,trimM);add(q.chrome,chromeM,0,0,0,false);add(q.head,lampM,0,0,0,false);g.userData.tail=add(q.tail,tailM,0,0,0,false);add(q.plate,plateM,0,0,0,false);
+ add(q.paint,paint(col));add(q.glass,glassM);add(q.trim,trimM);add(q.chrome,chromeM,0,0,0,false);add(q.head,lampM,0,0,0,false);add(q.drl,drlM,0,0,0,false);g.userData.tail=add(q.tail,tailM,0,0,0,false);add(q.plate,plateM,0,0,0,false);
  if(police){add(q.doors,policeSideM,0,0,0,false);add(cube(1.2,.06,.34),trimM,0,1.52,-.3,false);
   g.userData.lights=[0xff2244,0x2266ff].map((c,k)=>{const b=add(cube(.52,.11,.28),new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(5)}),k?.31:-.31,1.6,-.3,false);return b})}
- addWheels(g,q.wheels);const b=add(CARG.blob,blobM,0,.03,0,false);b.userData.blob=true;b.renderOrder=1;b.scale.set(.86,1,.95);
+ addWheels(g,q.wheels,1,q.look);const b=add(CARG.blob,blobM,0,.03,0,false);b.userData.blob=true;b.renderOrder=1;b.scale.set(.86,1,.95);
  scene.add(g);return g}
 // taking someone or something out of the world for good: also gives the graphics memory back
 function dropMesh(m){scene.remove(m);const veh=m.userData.own;m.traverse(o=>{if(o.isMesh&&(o.material===pedM||veh))o.geometry.dispose()})}
@@ -882,13 +883,33 @@ function bubDraw(){for(const b of bubs){bv.copy(b.m.position);bv.y+=2.1;const fa
 
 // ---------- audio: sfx, engine, siren, radio (all synthesized) ----------
 function tuneLabel(){$('radio').textContent=!A.mus?'♪ music off (N)':STATIONS[A.st]?'♪ '+STATIONS[A.st].name:'♪ radio off (Q)'}
-function radioNext(){A.st=(A.st+1)%STATIONS.length;A.step=0;A.mus=true;toast(`Radio: ${STATIONS[A.st]?STATIONS[A.st].name:'Off'}`);tuneLabel()}
-function audioTick(){if(!A.ctx)return;const t=A.ctx.currentTime,car=P.mode==='car';
- A.master.gain.setTargetAtTime(A.on?.8:0,t,.05);
- A.radio.gain.setTargetAtTime(A.mus&&STATIONS[A.st]?(car?.5:.22):0,t,.3);   // music plays all the time: quieter on foot, louder in the car
- const v=car?Math.abs(P.car.v):0;A.eng.g.gain.setTargetAtTime(car?.03+v/42*.035:0,t,.1);A.eng.o.frequency.setTargetAtTime(42+v*4,t,.08);A.eng.fl.frequency.setTargetAtTime(300+v*35,t,.1);
- const pp=ppos(),near=cars.reduce((m,c)=>c.kind==='police'?Math.min(m,Math.hypot(c.x-pp.x,c.z-pp.z)):m,1e9);
- A.loops((car&&!P.car.air?A.skidV||0:0),A.rainV||0);
+// background music on or off (🎵 button or N): engines, crashes, horns and voices keep playing; remembered for next time
+function setMusic(on){A.mus=on;try{localStorage.setItem('neon-bay-music',on?'on':'off')}catch(_){}const b=$('musicBtn');b.setAttribute('aria-pressed',String(on));b.title=on?'Music: on (N)':'Music: off (N)';tuneLabel()}
+function toggleMusic(){setMusic(!A.mus);toast(A.mus?'Music on':'Music off: you still hear engines, crashes and voices');sfx.click()}
+function radioNext(){A.st=(A.st+1)%STATIONS.length;A.step=0;setMusic(true);toast(`Radio: ${STATIONS[A.st]?STATIONS[A.st].name:'Off'}`)}
+let talkT=0;
+function audioTick(){if(!A.ctx)return;const t=A.ctx.currentTime,car=P.mode==='car',c=P.car,vt=car&&VT[c.t];
+ // someone is talking on voice chat: the game's own music and noise go down so you can hear them clearly
+ if(voice){voice.mute(!A.on);if(voice.level()>.012)talkT=clock+.7}const duck=talkT>clock;
+ A.master.gain.setTargetAtTime(A.on?(duck?.35:.6):0,t,duck?.06:.5);   // .6: the limiter at the end lifts everything a little
+ A.radio.gain.setTargetAtTime(A.mus&&STATIONS[A.st]?(car?.36:.2)*(duck?.4:1):0,t,.3);   // music: quieter on foot, a bit louder in the car, never louder than the engine
+ // your engine: the note climbs through each gear and drops when it changes up; a bus or truck is deep, a sports car sharp
+ const v=car?Math.abs(c.v):0;
+ if(car&&!vt.pedal){const k=engOf(c.t);let[g,r]=gearRpm(k,v,vt.max);if(c.air||P.alt>0)r=.25+(P.thr>0?.65:0);else if(P.thr>0&&v<4)r=Math.max(r,.3);
+  A.me.set(k,r,P.thr>0?1:P.thr<0?.3:.12,.24,0,1,g);
+  if(vt.heavy){if(v>6)c.abArm=1;else if(v<.5&&c.abArm){c.abArm=0;sfx.airbrake()}}}   // a bus or truck hisses its air brakes when it stops
+ else A.me.set('car',0,0,0);
+ // the nearest car, bus or motorbike going past: louder as it comes, from the side it is on, higher while it comes towards you
+ const pp=ppos();let nb=null,nd=48;
+ if(!P.inside){for(const o of cars){if(o===c||o.t==='bike'||Math.abs(o.v)<1)continue;const d=Math.hypot(o.x-pp.x,o.z-pp.z);if(d<nd){nd=d;nb=o}}
+  for(const b of bots){if(b.ride==='foot'||b.ride==='bike'||b.stopT>0)continue;const d=Math.hypot(b.x-pp.x,b.z-pp.z);if(d<nd){nd=d;nb={x:b.x,z:b.z,h:b.h||0,v:BOT_SPD[b.ride],t:b.ride}}}}
+ if(nb){const e=camera.matrixWorld.elements,dx=nb.x-camera.position.x,dz=nb.z-camera.position.z,dl=Math.hypot(dx,dz)||1,pv=car?c.v:0,ph=car?c.h:0,
+   vr=((Math.sin(nb.h)*nb.v-Math.sin(ph)*pv)*-dx+(Math.cos(nb.h)*nb.v-Math.cos(ph)*pv)*-dz)/dl,k=engOf(nb.t),[g,r]=gearRpm(k,nb.v,VT[nb.t].max);
+  A.near.set(k,r,.6,(1-nd/48)**2*(car?.16:.26),clamp((dx*e[0]+dz*e[2])/dl,-1,1)*.8,clamp(260/(260-vr),.8,1.25),g)}
+ else A.near.set('car',0,0,0);
+ // tyres rumbling on the road (and a far-off hum of traffic when you walk outside)
+ A.loops(car&&!c.air?A.skidV||0:0,A.rainV||0,car?(c.air||P.alt>0?0:Math.min(1,v/30)*(vt.heavy?1.3:vt.two?.6:1)):P.inside?0:.12);
+ const near=cars.reduce((m,o)=>o.kind==='police'?Math.min(m,Math.hypot(o.x-pp.x,o.z-pp.z)):m,1e9);
  A.sir.g.gain.setTargetAtTime(clamp(1-near/140,0,1)*.05,t,.1);A.sir.o.frequency.setTargetAtTime((clock*2.5|0)%2?720:960,t,.02)}
 
 // ---------- state ----------
@@ -907,6 +928,7 @@ function toggleCops(){copsOn=!copsOn;try{localStorage.setItem('neon-bay-police',
  toast(copsOn?'Police on: break the law and they will come':'Police off: nobody will chase you');sfx.click()}
 showCops();$('copBtn').onclick=()=>{toggleCops();$('copBtn').blur()};
 $('micBtn').onclick=()=>{toggleMic();$('micBtn').blur()};
+setMusic(A.mus);$('musicBtn').onclick=()=>{toggleMusic();$('musicBtn').blur()};
 function addWanted(n){if(!copsOn||wcool>0)return;wcool=1.5;wanted=Math.min(5,wanted+n);peakW=Math.max(peakW,wanted);evade=0;sfx.alert()}
 function nearCar(){let best=null,bd=1e9;for(const c of cars)if(c.kind==='parked'||c.kind==='traffic'){const d=Math.hypot(c.x-P.x,c.z-P.z)-VT[c.t].len;if(d<1.9&&d<bd){bd=d;best=c}}return best}
 function exitCar(){const c=P.car;if(!c)return;c.m.rotation.z=0;c.air=null;c.onRamp=null;c.py=0;c.slip=0;c.nosOn=false;for(const s of[1,-1]){const x=c.x+Math.cos(c.h)*2.4*s,z=c.z-Math.sin(c.h)*2.4*s;if(!hit(x,z,.5)){P.x=x;P.z=z;break}P.x=x;P.z=z}
@@ -1230,7 +1252,7 @@ function weatherTick(dt){if((wxT-=dt)<=0){if(rainTo){rainTo=0;wxT=rnd(150,280)}e
 function update(dt){
  clock+=dt;wcool-=dt;bubTick(dt);coinTick(dt);combatTick(dt);if(P.boost>0)P.boost-=dt;if(P.ice>0&&(P.ice-=dt)<=0)dress();dayT=(dayT+dt/480)%1;
  let fw=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),tr=(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);
- if(P.koT>0){fw=tr=0;if((P.koT-=dt)<=0)revive()}lookTick(dt,fw);
+ if(P.koT>0){fw=tr=0;if((P.koT-=dt)<=0)revive()}P.thr=fw;lookTick(dt,fw);
  altTick(dt);
  if(P.inside&&P.inside.home&&(tvT-=dt)<=0){tvT=.1;tvDraw(clock)}
  if(P.mode==='foot'&&P.climb)climbTick(dt);
@@ -1374,7 +1396,7 @@ function cullTick(){if(!cullL){cullL=[];scene.traverse(o=>{if(o.isInstancedMesh&
   o.count=k;o.visible=k>0;o.instanceMatrix.needsUpdate=true}}
 function view(dt){const n=.5-.5*Math.cos(dayT*Math.PI*2);
  skyTick(n,dt);
- const glow=clamp((n-.35)*2,0,1);glowM.forEach(m=>m.emissiveIntensity=glow);if(lampGlow)lampGlow.material.opacity=glow*.4;lampM.emissiveIntensity=.35+glow*4.5;tailM.emissiveIntensity=.25+glow*1.2;
+ const glow=clamp((n-.35)*2,0,1);glowM.forEach(m=>m.emissiveIntensity=glow);if(lampGlow)lampGlow.material.opacity=glow*.4;lampM.emissiveIntensity=.35+glow*4.5;tailM.emissiveIntensity=.5+glow*1.2;
  const ph=clock%20,zGo=ph<10;for(const[ax,go]of[['z',zGo],['x',!zGo]]){const t=ph%10,s=go?(t<8?2:1):0;TL[ax].forEach((m,k)=>m.emissiveIntensity=k===s?4:.08)}   // traffic lights take turns
  seaU.uT.value=shoreU.t.value=skyU.time.value;shoreU.light.value=.3+sun.intensity*.27;   // waves move with the clock; the shore gets darker at night
  const car=P.mode==='car',t=car?P.car:P,d=car?VT[P.car.t].cam:P.inside?3.6:4.1,h=car?VT[P.car.t].camH:P.inside?2.4:2.35;
@@ -1462,7 +1484,7 @@ function seePeer(p){const q=p.presence||{},who=HEROES[q.who]?q.who:'maya';let o=
  const t=VT[q.t]?q.t:'car';if(o.mode==='car'&&(o.vt!==t||!o.veh)){if(o.veh)scene.remove(o.veh);o.veh=vehMesh(t,(num(q.c,0,0xffffff,0xffffff))|0);o.vt=t}
  if(o.mode!=='car'&&o.veh){scene.remove(o.veh);o.veh=null;o.vt=''}
  if(!o.seen){o.x=o.tx;o.z=o.tz;o.h=o.th;o.seen=true}
- o.tag.textContent=`${o.mic?'🎤 ':''}${VS.carries(o)?'📦 ':''}${o.pw==='s'?'🛡️ ':o.pw==='t'?'⚡ ':''}${o.name} · ${o.rk}${o.w?' '+'★'.repeat(o.w):''}`;
+ o.tag.textContent=`${voice&&voice.talking(o.id)?'🔊 ':o.mic?'🎤 ':''}${VS.carries(o)?'📦 ':''}${o.pw==='s'?'🛡️ ':o.pw==='t'?'⚡ ':''}${o.name} · ${o.rk}${o.w?' '+'★'.repeat(o.w):''}`;
  if(q.say&&typeof q.say.s==='string'&&q.say.at!==o.said){o.said=q.say.at;say(o.veh||o.m,q.say.s.slice(0,40))}
  VS.peer(o,q);EX.peer(o,q.ra);peerGun(o,q.gn)}
 // another player's gun: shown in their hand, raised when they aim, with a flash and a bullet line for every shot
@@ -1499,12 +1521,12 @@ function netDots(){mx.font='bold 17px Rubik,system-ui,sans-serif';mx.textAlign='
 // and listens to everyone else in the same room. Add ?room=myfriends to the link for a private-ish town of your own.
 let netState='';
 let voice=null,voiceT=0;
-// voice chat (net/voice.ts): the 🎤 button or V turns your microphone on and off
+// voice chat (net/voice.ts): the 🎤 button or Y turns your microphone on and off
 async function toggleMic(){const b=$('micBtn');if(!voice||!voice.supported){toast(net?'Voice chat works on the GitHub link, not inside claude.ai':'Not connected to other players yet');return}
  const was=voice.on;if(!await voice.toggle()){toast('The browser did not allow the microphone. Allow it in the address bar and try again');return}
  b.setAttribute('aria-pressed',String(voice.on));toast(voice.on?(voice.links?`Mic on: ${voice.links} player${voice.links>1?'s':''} can hear you`:'Mic on: anyone who joins your room can hear you'):'Mic off');if(!was)sfx.click()}
 function voiceTick(dt){if(!voice||(voiceT-=dt)>0)return;voiceT=1;voice.tick([...others.entries()].filter(([,o])=>!o.bot&&o.vc).map(([id])=>id))}
-const joinNet=r=>{if(!r)return;net=r;voice=setupVoice(r);net.onPeers(ch=>{for(const p of ch.left)dropPeer(p.peer);for(const p of[...ch.joined,...ch.updated])if(!p.sameTab&&p.kind==='viewer'&&!p.isMe)seePeer(p)},
+const joinNet=r=>{if(!r)return;net=r;voice=setupVoice(r,()=>A.ctx);net.onPeers(ch=>{for(const p of ch.left)dropPeer(p.peer);for(const p of[...ch.joined,...ch.updated])if(!p.sameTab&&p.kind==='viewer'&&!p.isMe)seePeer(p)},
  ()=>{for(const id of[...others.keys()])if(!others.get(id).bot)dropPeer(id);net=null})};
 if(window.claude&&window.claude.use)window.claude.use('room').then(joinNet).catch(()=>{});
 else if(location.protocol.startsWith('http')){const srv=gameServerUrl(),status=t=>{netState=t},viaMqtt=()=>mqttRoom(status);   // our own server if there is one, else the free public one
@@ -1541,7 +1563,7 @@ if(import.meta.env.DEV)window.__g={camera,ladders,COINS,act,ramps,get voice(){re
 // ---------- loop & input ----------
 const setQ=()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,[1,1.25,1.75][PS.quality]));resize()};
 let last=performance.now();
-function frame(now){autoQuality(Math.min(.5,(now-last)/1000));const dt=Math.min(.05,(now-last)/1000);last=now;if(state==='play'){update(dt);audioTick()}else if(A.loops)A.loops(0,0);view(state==='title'?dt*.2:dt);hud();draw();requestAnimationFrame(frame)}
+function frame(now){autoQuality(Math.min(.5,(now-last)/1000));const dt=Math.min(.05,(now-last)/1000);last=now;if(state==='play'){update(dt);audioTick()}else if(A.loops)A.loops(0,0,0);view(state==='title'?dt*.2:dt);hud();draw();requestAnimationFrame(frame)}
 const setPause=p=>{if(state==='title')return;if(p){trophies();save()}state=p?'pause':'play';$('pause').hidden=!p;if(A.ctx)p?A.ctx.suspend():A.ctx.resume()};
 addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.repeat)return;
  if(e.code==='Tab'){e.preventDefault();if(state==='phone')EX.closePhone();else EX.openPhone();return}
@@ -1553,8 +1575,8 @@ addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;if
   if(e.code==='KeyR')reload();
   if(e.code==='KeyC')switchGun();
   if(e.code==='KeyF'&&P.mode==='foot'&&(!P.gun||P.inside))toast(P.inside?'No shooting in here':'No gun yet: walk over a spinning gun to pick one up');
-  if(e.code==='KeyN'){A.mus=!A.mus;tuneLabel();toast(A.mus?'Music on':'Music off')}
-  if(e.code==='KeyH')sfx.horn();
+  if(e.code==='KeyN')toggleMusic();
+  if(e.code==='KeyH')sfx.horn(P.mode==='car'?P.car.t:'car');
   {const n=+e.key;if(n>=1&&n<=CHAT.length)chat(CHAT[n-1])}
   if(e.code==='KeyB')toggleBots();if(e.code==='KeyK')toggleCops();
   if(e.code==='KeyY')toggleMic();

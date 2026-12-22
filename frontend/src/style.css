@@ -128,6 +128,12 @@ html.rot .handset{max-height:94%}
 #micBtn[aria-pressed=false]::after{content:'';position:absolute;left:3px;right:3px;top:50%;height:4px;margin-top:-2px;background:#ff3b4e;border-radius:2px;transform:rotate(-45deg)}
 @media(pointer:coarse){#micBtn{right:auto;left:calc(max(16px,env(safe-area-inset-left)) + 108px);bottom:104px}}
 @media(max-width:600px) and (pointer:fine){#micBtn{right:252px}}
+/* background music on or off: crossed out when off */
+#musicBtn{position:fixed;right:366px;bottom:16px;z-index:3;width:44px;height:44px;border-radius:12px;border:2px solid rgba(255,255,255,.6);background:rgba(20,18,20,.6);font-size:20px;cursor:pointer;padding:0}
+#musicBtn[aria-pressed=false]{border-color:#ff3b4e}
+#musicBtn[aria-pressed=false]::after{content:'';position:absolute;left:3px;right:3px;top:50%;height:4px;margin-top:-2px;background:#ff3b4e;border-radius:2px;transform:rotate(-45deg)}
+@media(pointer:coarse){#musicBtn{right:auto;left:calc(max(16px,env(safe-area-inset-left)) + 162px);bottom:104px}}
+@media(max-width:600px) and (pointer:fine){#musicBtn{right:304px}}
 
 /* today's three challenges, always on screen */
 #daily{margin-top:8px;font-size:12.5px;line-height:1.45;background:rgba(10,10,20,.38);border-radius:10px;padding:6px 9px;max-width:250px}

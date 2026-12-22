@@ -2,6 +2,9 @@
 // every step work out the outline of a slice (how wide, how high, where the wheel arch cuts in, how round the
 // shoulders are). Joining the slices gives a smooth, curved body like pressed metal. The cabin is made the same way,
 // and each part of it is either glass, painted metal (roof and pillars) or black trim.
+// Details that make a car read as real at a glance: wide shoulders over the back wheels, a thin light bar right
+// across the back, white running lights, a diffuser and four pipes on the sports car, and brake discs with
+// calipers behind the wheel spokes (red ones on the sports car).
 
 import * as THREE from 'three';
 import { clamp } from '../util';
@@ -70,11 +73,16 @@ export interface CarParts {
   spec: Spec;
   paint: THREE.BufferGeometry; glass: THREE.BufferGeometry; trim: THREE.BufferGeometry; chrome: THREE.BufferGeometry;
   head: THREE.BufferGeometry; tail: THREE.BufferGeometry; plate: THREE.BufferGeometry; doors: THREE.BufferGeometry;
+  /** the thin white running lights along the top of the headlamps */
+  drl: THREE.BufferGeometry;
   wheels: [number, number, number, number][];
+  /** colours of the brake calipers and the rims */
+  look: WheelLook;
 }
+export interface WheelLook { cal: number; rim: number }
 
 function build(style: CarStyle): CarParts {
-  const s = SPEC[style], { L, W } = s, RD = 0.42;
+  const s = SPEC[style], { L, W } = s, RD = 0.42, sport = style === 'sport';
   const nose = (z: number) => { const e = clamp((Math.abs(z) - (L - RD)) / RD, 0, 1); return Math.sqrt(Math.max(0, 1 - e * e)); };
   const half = (z: number) => W * (0.76 + 0.24 * nose(z)) * (1 - 0.035 * (z / L) ** 2);
   const top = (z: number) => curve(s.belt, z) - (1 - nose(z)) * 0.1;
@@ -88,6 +96,9 @@ function build(style: CarStyle): CarParts {
     const t = (y - 0.58) / 0.45, crease = 0.012 * Math.exp(-(((y - (top(z) - 0.17)) / 0.03) ** 2));
     let x = half(z) * (1 - 0.075 * t * t) + crease;
     for (const w of [s.wf, s.wr]) { const d = Math.hypot(z - w, y - s.rw) - s.ra; if (d > -0.02) x += 0.03 * Math.exp(-(d * d) / 0.012); }
+    // shoulders over the wheels: wide hips over the back wheels (a lot on the sports car), a little over the front ones
+    const band = Math.exp(-(((y - (top(z) - 0.26)) / 0.2) ** 2));
+    x += band * ((sport ? 0.065 : 0.02) * Math.exp(-(((z - s.wr) / 0.7) ** 2)) + (sport ? 0.025 : 0.01) * Math.exp(-(((z - s.wf) / 0.55) ** 2)));
     return x;
   };
   // ---- the body shell
@@ -143,7 +154,7 @@ function build(style: CarStyle): CarParts {
   };
   const CS = 6, CC = 3, CT = 5, crow = CS + CC + CT;
   const cabSlice = (z: number): [number, number][] => {
-    const y0 = top(z) - 0.03, h = Math.max(roofY(z), y0 + 0.01), H = h - y0, bw = half(z) * 0.9, r = Math.min(0.11, H * 0.45), out: [number, number][] = [];
+    const y0 = top(z) - 0.03, h = Math.max(roofY(z), y0 + 0.01), H = h - y0, bw = half(z) * (sport ? 0.85 : 0.9), r = Math.min(0.11, H * 0.45), out: [number, number][] = [];
     const xAt = (y: number) => bw - (y - y0) * 0.36 - Math.max(0, y - y0) ** 2 * 0.14;
     for (let i = 0; i < CS; i++) { const y = y0 + ((H - r) * i) / (CS - 1); out.push([xAt(y), y]); }
     const x0 = xAt(y0 + H - r);
@@ -176,16 +187,30 @@ function build(style: CarStyle): CarParts {
   const thin = style === 'sport' ? 0.07 : 0.12 * big;
   // head lamps wrap round the front corners; tail lamps round the back
   const head = [...patch(L - 0.4, L - 0.005, (z) => fy(z) - thin * (0.5 + 0.5 * ((z - L + 0.4) / 0.4)), fy, 0.007), ...[1, -1].map((d) => bx(0.36, thin, 0.03, d * (hw - 0.2), nY - thin / 2 - 0.01, L + 0.002))];
-  const tail = [...patch(-L + 0.005, -L + 0.36, (z) => fy(z) - 0.13 * big, fy, 0.007), ...[1, -1].map((d) => bx(0.34, 0.12 * big, 0.03, d * (hw - 0.19), tY - 0.06 * big, -L - 0.002))];
-  if (style === 'sport') tail.push(bx(hw * 1.5, 0.03, 0.025, 0, tY - 0.04, -L - 0.002));
+  // slim tail lamps; on the sports car and the saloon one thin light bar joins them right across the back
+  const tl = sport ? 0.06 : 0.095 * big;
+  const tail = [...patch(-L + 0.005, -L + 0.36, (z) => fy(z) - (sport ? 0.075 : 0.11 * big), fy, 0.007), ...[1, -1].map((d) => bx(0.34, tl, 0.03, d * (hw - 0.19), tY - 0.025 - tl / 2, -L - 0.002))];
+  if (sport || style === 'sedan') tail.push(bx(hw * 2 - 0.36, 0.026, 0.022, 0, tY - 0.03, -L - 0.004));
+  // white running lights along the top of each headlamp
+  const drl = [1, -1].map((d) => bx(0.38, 0.016, 0.022, d * (hw - 0.2), nY - 0.002, L + 0.008));
   const gH = style === 'suv' ? 0.24 : 0.13;
   trim.push(bx(hw * 1.05, gH, 0.04, 0, nY - 0.09 - gH / 2, L + 0.004), bx(hw * 1.5, 0.1, 0.05, 0, sill + 0.17, L), bx(hw * 1.6, 0.12, 0.05, 0, sill + 0.16, -L));
   const chrome = [bx(hw * 1.08, 0.014, 0.03, 0, nY - 0.085, L + 0.016), bx(0.09, 0.07, 0.02, 0, nY - 0.09 - gH / 2, L + 0.024)];
   for (let i = 1; i < 4; i++) chrome.push(bx(hw * 1.0, 0.009, 0.02, 0, nY - 0.09 - (gH * i) / 4, L + 0.018));
-  for (const d of [1, -1]) {
-    const pipe = new THREE.CylinderGeometry(0.045, 0.045, 0.14, 12);
+  // exhaust pipes, dark inside: four on the sports car, one on the hatchback, two on the others
+  for (const d of style === 'hatch' ? [1] : [1, -1]) for (const px of sport ? [0.5, 0.66] : [0.62]) {
+    const r = 0.042, pipe = new THREE.CylinderGeometry(r, r, 0.14, 14), hole = new THREE.CircleGeometry(r * 0.78, 12);
     pipe.rotateX(Math.PI / 2);
-    chrome.push(pipe.translate(d * hw * 0.62, sill + 0.09, -L + 0.0));
+    chrome.push(pipe.translate(d * hw * px, sill + 0.09, -L));
+    hole.rotateY(Math.PI);
+    trim.push(hole.translate(d * hw * px, sill + 0.09, -L - 0.071));
+  }
+  if (sport) {
+    // a diffuser (fins under the back bumper that guide the air out) and a splitter under the nose
+    trim.push(bx(hw * 1.25, 0.014, 0.36, 0, sill + 0.03, -L + 0.15), bx(hw * 1.75, 0.022, 0.2, 0, sill + 0.035, L - 0.06));
+    for (let i = -2; i <= 2; i++) trim.push(bx(0.014, 0.1, 0.3, i * hw * 0.2, sill + 0.075, -L + 0.12));
+  }
+  for (const d of [1, -1]) {
     for (const z of [zW - 0.95, bz - 0.75]) { if (z < s.cPillar + 0.2) continue; const y = top(z) - 0.17; chrome.push(bx(0.03, 0.025, 0.17, d * (side(z, y) + 0.018), y, z)); } // door handles
     const mz = zW - 0.32, my = top(mz) + 0.09, mx = half(mz) * 0.93 + 0.09;
     const mir = new THREE.SphereGeometry(1, 12, 8);
@@ -202,8 +227,9 @@ function build(style: CarStyle): CarParts {
   const doors = patch(s.wr + s.ra + 0.07, s.wf - s.ra - 0.07, k(sill + 0.12), (z) => top(z) - 0.11, 0.006, 12, 4);
   const wx = W - 0.115;
   return {
-    spec: s, paint: merge(paint), glass: merge(glass), trim: merge(trim), chrome: merge(chrome), head: merge(head), tail: merge(tail), plate: merge(plate), doors: merge(doors),
+    spec: s, paint: merge(paint), glass: merge(glass), trim: merge(trim), chrome: merge(chrome), head: merge(head), tail: merge(tail), plate: merge(plate), doors: merge(doors), drl: merge(drl),
     wheels: [[wx, s.rw, s.wf, s.rw], [-wx, s.rw, s.wf, s.rw], [wx, s.rw, s.wr, s.rw], [-wx, s.rw, s.wr, s.rw]],
+    look: sport ? { cal: 0xc8161d, rim: 0x3b3f45 } : { cal: 0x5a5e64, rim: 0xaab0b8 },
   };
 }
 const parts: Partial<Record<CarStyle, CarParts>> = {};
@@ -215,7 +241,8 @@ export const styleOf = (col: number): CarStyle => (['sedan', 'hatch', 'suv', 'se
 // ---------- wheels: every wheel in town is one tyre shape and one rim shape, drawn all at once ----------
 const MAXW = 420;
 const wheelSet = new Set<THREE.Object3D>();
-let tyres: THREE.InstancedMesh, rims: THREE.InstancedMesh;
+let tyres: THREE.InstancedMesh, rims: THREE.InstancedMesh, rotors: THREE.InstancedMesh, calipers: THREE.InstancedMesh;
+const PLAIN: WheelLook = { cal: 0x4a4e54, rim: 0xaab0b8 };
 export function initWheels(scene: THREE.Scene): void {
   const V = (x: number, y: number) => new THREE.Vector2(x, y);
   const lathe = (p: THREE.Vector2[], n = 28): THREE.BufferGeometry => { const g = new THREE.LatheGeometry(p, n); g.rotateZ(-Math.PI / 2); g.computeVertexNormals(); return g; };
@@ -226,22 +253,35 @@ export function initWheels(scene: THREE.Scene): void {
   const rim: THREE.BufferGeometry[] = [lathe([V(0.6, 0.1), V(0.66, 0.29), V(0.71, 0.32), V(0.7, 0.27)])], hub = new THREE.CylinderGeometry(0.14, 0.17, 0.12, 14);
   hub.rotateZ(-Math.PI / 2);
   rim.push(hub.translate(0.24, 0, 0));
-  for (let k = 0; k < 5; k++) for (const o of [-0.13, 0.13]) {
-    const sp = new THREE.BoxGeometry(0.06, 0.58, 0.075);
-    sp.translate(0.235, 0.38, 0);
-    sp.rotateX((k * Math.PI * 2) / 5 + o);
+  // five wide spokes that get thinner towards the rim and dish inwards (a "concave" wheel)
+  for (let k = 0; k < 5; k++) {
+    const sp = new THREE.BoxGeometry(0.07, 0.5, 0.17, 1, 4, 1), p = sp.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const f = p.getY(i) / 0.5 + 0.5; // 0 at the hub, 1 at the rim
+      p.setXYZ(i, p.getX(i) + 0.235 - 0.07 * f * f, 0.14 + f * 0.5, p.getZ(i) * (1 - 0.45 * f));
+    }
+    sp.computeVertexNormals();
+    sp.rotateX((k * Math.PI * 2) / 5);
     rim.push(sp);
   }
-  const disc = new THREE.CylinderGeometry(0.42, 0.42, 0.04, 20);
+  const disc = new THREE.CylinderGeometry(0.3, 0.3, 0.04, 20);
   disc.rotateZ(Math.PI / 2);
   rim.push(disc.translate(0.03, 0, 0));
   tyres = new THREE.InstancedMesh(merge([tyre, back.translate(-0.05, 0, 0)]), new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.88 }), MAXW);
-  rims = new THREE.InstancedMesh(merge(rim), new THREE.MeshStandardMaterial({ color: 0xaab0b8, metalness: 0.9, roughness: 0.28 }), MAXW);
-  for (const m of [tyres, rims]) { m.frustumCulled = false; m.castShadow = m === tyres; m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
+  rims = new THREE.InstancedMesh(merge(rim), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.9, roughness: 0.28 }), MAXW);
+  // brakes behind the spokes: a metal disc and a caliper. They turn with the steering but don't spin with the wheel.
+  const rotor = new THREE.CylinderGeometry(0.56, 0.56, 0.03, 28), hat = new THREE.CylinderGeometry(0.25, 0.25, 0.08, 16), cal = new THREE.BoxGeometry(0.16, 0.2, 0.36);
+  rotor.rotateZ(Math.PI / 2);
+  hat.rotateZ(Math.PI / 2);
+  rotors = new THREE.InstancedMesh(merge([rotor, hat.translate(0.05, 0, 0)]), new THREE.MeshStandardMaterial({ color: 0x77797d, metalness: 0.75, roughness: 0.42 }), MAXW);
+  calipers = new THREE.InstancedMesh(merge([cal.translate(0.09, 0.47, 0)]), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.3, roughness: 0.42 }), MAXW);
+  const c = new THREE.Color();
+  for (let i = 0; i < MAXW; i++) { rims.setColorAt(i, c.setHex(PLAIN.rim)); calipers.setColorAt(i, c.setHex(PLAIN.cal)); } // makes room for a colour per wheel
+  for (const m of [tyres, rims, rotors, calipers]) { m.frustumCulled = false; m.castShadow = m === tyres; m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
 }
-export interface WheelInfo { list: number[][]; spin: number; steer: number; wide?: number }
-export function addWheels(g: THREE.Object3D, list: number[][], wide = 1): void {
-  g.userData.wheels = { list, spin: 0, steer: 0, wide } as WheelInfo;
+export interface WheelInfo { list: number[][]; spin: number; steer: number; wide?: number; cal: THREE.Color; rim: THREE.Color }
+export function addWheels(g: THREE.Object3D, list: number[][], wide = 1, look: WheelLook = PLAIN): void {
+  g.userData.wheels = { list, spin: 0, steer: 0, wide, cal: new THREE.Color(look.cal), rim: new THREE.Color(look.rim) } as WheelInfo;
   wheelSet.add(g);
 }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), Pv = new THREE.Vector3(), Sv = new THREE.Vector3();
@@ -255,12 +295,20 @@ export function wheelsTick(scene: THREE.Scene, eye: THREE.Vector3): void {
     for (const [x, y, z, r] of w.list) {
       if (n >= MAXW) break;
       const left = x < 0;
-      E.set(left ? -w.spin : w.spin, (z > 0 ? w.steer : 0) + (left ? Math.PI : 0), 0);
+      const yaw = (z > 0 ? w.steer : 0) + (left ? Math.PI : 0);
+      E.set(left ? -w.spin : w.spin, yaw, 0);
       M.compose(Pv.set(x, y, z), Q.setFromEuler(E), Sv.set(r * (w.wide || 1), r, r)).premultiply(g.matrixWorld);
       tyres.setMatrixAt(n, M);
-      rims.setMatrixAt(n++, M);
+      rims.setMatrixAt(n, M);
+      rims.setColorAt(n, w.rim);
+      E.set(0, yaw, 0);
+      M.compose(Pv, Q.setFromEuler(E), Sv).premultiply(g.matrixWorld);
+      rotors.setMatrixAt(n, M);
+      calipers.setMatrixAt(n, M);
+      calipers.setColorAt(n++, w.cal);
     }
   }
-  tyres.count = rims.count = n;
-  tyres.instanceMatrix.needsUpdate = rims.instanceMatrix.needsUpdate = true;
+  tyres.count = rims.count = rotors.count = calipers.count = n;
+  for (const m of [tyres, rims, rotors, calipers]) m.instanceMatrix.needsUpdate = true;
+  rims.instanceColor!.needsUpdate = calipers.instanceColor!.needsUpdate = true;
 }

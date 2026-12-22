@@ -65,5 +65,7 @@ A flying car never comes down on a roof or in an alley: it glides to the nearest
 - Food and drinks you buy stay in your hand. Press F to take a bite or a sip; every bite heals a little. Ice cream slurps!
 - At home: lie down on the bed (E, then E again to sleep till morning) or sit on the sofa and watch TV. Q changes the channel: Bay News, Toon Time, Sports 24, Music Hits.
 - Voice chat: press the microphone button or Y to talk to the other players in your room. It works on the GitHub link.
+- Music off: press the 🎵 button or N to switch the background music off. Engines, crashes, horns and voices keep playing, and the game remembers your choice. M mutes every sound.
+- Every vehicle sounds different: a bus or truck is deep and hisses its air brakes when it stops, a sports car is sharp and crackles when it changes gear, and the horn (H) is different too.
 - Hold a mouse button and drag to look around.
 

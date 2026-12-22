@@ -30,8 +30,8 @@ export interface VehicleSpec {
 }
 
 export const VT: Record<VehicleType, VehicleSpec> = {
-  car: { max: 42, acc: 17, turn: 1.7, r: 1.6, len: 2.2, wid: 1, cam: 9.5, camH: 4.2, hp: 100, ai: 13 },
-  sport: { max: 54, acc: 24, turn: 1.85, r: 1.6, len: 2.2, wid: 1, cam: 10, camH: 4.2, hp: 110, ai: 15 },
+  car: { max: 42, acc: 17, turn: 1.7, r: 1.6, len: 2.2, wid: 1, cam: 8.4, camH: 3.3, hp: 100, ai: 13 },
+  sport: { max: 54, acc: 24, turn: 1.85, r: 1.6, len: 2.2, wid: 1, cam: 8.6, camH: 3.1, hp: 110, ai: 15 },
   truck: { max: 30, acc: 9, turn: 1.15, r: 2.2, len: 3.8, wid: 1.3, cam: 15, camH: 6.5, hp: 220, heavy: 1, ai: 11 },
   bus: { max: 25, acc: 7, turn: 0.95, r: 2.6, len: 5.7, wid: 1.35, cam: 18, camH: 7.5, hp: 260, heavy: 1, ai: 10 },
   moto: { max: 52, acc: 24, turn: 2.3, r: 0.9, len: 1.1, wid: 0.45, cam: 7, camH: 3.2, hp: 60, two: 1, ai: 14 },
