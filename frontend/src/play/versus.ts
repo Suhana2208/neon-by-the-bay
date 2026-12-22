@@ -97,7 +97,7 @@ export function setupVersus(G) {
     for (const o of others.values()) {
       if (o.ghost || o.mode === 'in' || !o.seen || Math.abs((o.y || 0) - (P.alt || 0)) > 2.5) continue;
       const car = o.mode === 'car' && o.vt, d = Math.hypot(o.x - c.x, o.z - c.z);
-      if (d > (car ? (vt.r + VT[o.vt].r) * 0.95 : vt.r + 0.5) || d >= Math.hypot(o.x - ox, o.z - oz)) continue;   // driving away is always fine
+      if (d > (car ? (vt.r + VT[o.vt].r) * 0.84 : vt.r + 0.3) || d >= Math.hypot(o.x - ox, o.z - oz)) continue;   // driving away is always fine
       if (imp >= 5 && !((o.hitT || 0) > G.clock)) {
         o.hitT = G.clock + 1;
         const f = Math.min(70, imp * (vt.heavy ? 1.5 : 1));

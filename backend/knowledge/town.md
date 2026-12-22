@@ -6,6 +6,7 @@ The sea and a long sandy beach run along the east side of town. Family houses wi
 Palm trees and leafy trees line the streets, and there are parks with palms in some blocks.
 
 ## The beach
+You can drive or walk onto the sand and a little way into the sea, and out onto the fields around the town.
 The beach has soft sand, umbrellas, sun loungers and lifeguard towers. The water is shallow near the shore and deep further out.
 Seagulls circle over the beach and sailboats bob out on the water. It is the best place to watch the sunset.
 

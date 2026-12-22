@@ -12,7 +12,7 @@ or Sam Cruz, an off-duty cop in uniform who starts with a pistol and body armour
 
 ## Vehicles
 There are cars, box trucks, city buses, motorbikes and bicycles. Motorbikes are the fastest; buses and trucks are slow but heavy,
-and push cars out of the way. On a motorbike or bicycle a hard crash throws you off. Ram a car hard enough and it flies off and lands as a wreck.
+and push cars out of the way. On a motorbike or bicycle a hard crash throws you off. Ram a car hard enough and it flies through the air in slow motion.
 
 ## Missions and levels
 Missions come in three levels. Level 1, New in town: deliver a package, buy an ice cream from a shop freezer, and ram a car so hard it flies.

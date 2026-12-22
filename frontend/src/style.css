@@ -140,3 +140,8 @@ html.rot .handset{max-height:94%}
 #daily b{display:block;font-size:11px;letter-spacing:.06em;color:#ffd23f}
 #daily .ok{color:#7dffa8;text-decoration:line-through;opacity:.8}
 @media(max-width:700px){#daily{font-size:11px;max-width:200px}}
+/* the slow-motion film shot: black bars like in a cinema, and everything else on the screen steps aside */
+body::before,body::after{content:'';position:fixed;left:0;right:0;height:11vh;background:#000;z-index:3;pointer-events:none;transition:transform .25s ease-out}
+body::before{top:0;transform:translateY(-101%)}body::after{bottom:0;transform:translateY(101%)}
+body.cine::before,body.cine::after{transform:none}
+body.cine .hud,body.cine .tag,body.cine>button,body.cine #touch{opacity:0!important}

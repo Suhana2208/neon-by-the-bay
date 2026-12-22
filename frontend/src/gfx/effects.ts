@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { rnd } from '../util';
 
-const MAXP = 700, MAXS = 900, RAIN = 2600;
+const MAXP = 1200, MAXS = 900, RAIN = 2600;
 
 export function makeEffects(scene: THREE.Scene) {
   // ---------- soft particles ----------
@@ -20,7 +20,7 @@ export function makeEffects(scene: THREE.Scene) {
     uniforms: pU, transparent: true, depthWrite: false,
     vertexShader: 'attribute vec4 pcol;attribute float psize;varying vec4 vC;uniform float h;void main(){vC=pcol;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=min(260.,psize*h/max(.3,-p.z));}',
     fragmentShader: `varying vec4 vC;uniform float light;void main(){vec2 q=gl_PointCoord-.5;float r=length(q)*2.;if(r>1.||vC.a<.004)discard;float a=vC.a*pow(1.-r,1.4);
- float hot=step(1.01,max(vC.r,max(vC.g,vC.b)));gl_FragColor=vec4(vC.rgb*mix(light,1.,hot),a);
+ float hot=step(1.01,max(vC.r,max(vC.g,vC.b)))*step(vC.b,max(vC.r,vC.g)+step(6.,vC.b)*9.);gl_FragColor=vec4(vC.rgb*mix(light,1.,hot),a);
  #include <tonemapping_fragment>
  #include <encodings_fragment>
 }`,
@@ -39,6 +39,32 @@ export function makeEffects(scene: THREE.Scene) {
   const dust = (x: number, y: number, z: number) => put(x, y + 0.1, z, rnd(-0.6, 0.6), rnd(0.3, 0.8), rnd(-0.6, 0.6), rnd(0.6, 1.1), 0.4, 1.8, 0, 0.72, 0.6, 0.42, 0.25);
   const fire = (x: number, y: number, z: number, vx = 0, vz = 0) => put(x, y, z, vx + rnd(-0.3, 0.3), rnd(0.2, 1.4), vz + rnd(-0.3, 0.3), rnd(0.12, 0.3), 0.3, 0.6, 0, 5, 1.9, 0.4, 0.8);
   const nitro = (x: number, y: number, z: number, vx: number, vz: number) => put(x, y, z, vx, 0.1, vz, rnd(0.06, 0.13), 0.34, -0.6, 0, 0.7, 2.6, 8, 0.85);
+  // driving off the road: [vx, vz] is how the car moves, k 0..1 how hard the wheels throw things up
+  function sand(x: number, y: number, z: number, vx: number, vz: number, k: number) {
+    for (let i = 0; i < 2; i++) put(x + rnd(-0.15, 0.15), y + 0.06, z + rnd(-0.15, 0.15), -vx * rnd(0.05, 0.3) + rnd(-1, 1), rnd(1.4, 4.6) * k, -vz * rnd(0.05, 0.3) + rnd(-1, 1), rnd(0.4, 0.95), rnd(0.08, 0.2), 0, -9, 0.27, 0.17, 0.08, 1); // grains
+    const g = rnd(0.75, 1.3);
+    put(x, y + 0.3, z, vx * 0.12 + rnd(-0.8, 0.8), rnd(0.8, 2.4) * k, vz * 0.12 + rnd(-0.8, 0.8), rnd(0.9, 1.9), 0.9, 3.1, 0, 0.36 * g, 0.25 * g, 0.13 * g, 0.75 * k); // the cloud that hangs behind you
+  }
+  function grass(x: number, y: number, z: number, vx: number, vz: number, k: number) {
+    for (let i = 0; i < 2; i++) { const g = rnd(0.7, 1.25); put(x + rnd(-0.15, 0.15), y + 0.05, z + rnd(-0.15, 0.15), -vx * rnd(0, 0.25) + rnd(-1.4, 1.4), rnd(1.5, 4.4) * k, -vz * rnd(0, 0.25) + rnd(-1.4, 1.4), rnd(0.4, 1), rnd(0.09, 0.2), 0, -8, 0.09 * g, 0.2 * g, 0.04 * g, 1); } // cut blades
+    if (Math.random() < 0.5) put(x, y + 0.05, z, -vx * 0.15 + rnd(-1, 1), rnd(1.2, 3) * k, -vz * 0.15 + rnd(-1, 1), rnd(0.4, 0.8), rnd(0.12, 0.26), 0, -10, 0.11, 0.065, 0.03, 1); // clods of earth
+    else put(x, y + 0.15, z, vx * 0.1, rnd(0.3, 0.8), vz * 0.1, rnd(0.5, 1), 0.5, 2, 0, 0.34, 0.33, 0.2, 0.34 * k);
+  }
+  /** a sheet of water thrown out to one side (sx, sz), like the wake of a boat */
+  function spray(x: number, z: number, sx: number, sz: number, vx: number, vz: number, k: number) {
+    for (let i = 0; i < 4; i++) { const o = rnd(1.5, 5.2) * k; put(x + rnd(-0.2, 0.2), 0.12, z + rnd(-0.2, 0.2), sx * o + vx * 0.35, rnd(2, 6.6) * k, sz * o + vz * 0.35, rnd(0.5, 1.15), rnd(0.1, 0.27), 0.08, -11, 1.25, 1.35, 1.45, 1); }
+    put(x, 0.25, z, sx * 2.6 * k + vx * 0.4, rnd(2.2, 4.2) * k, sz * 2.6 * k + vz * 0.4, rnd(0.5, 0.95), 0.8, 2.6, -7, 1.05, 1.15, 1.25, 0.7);
+  }
+  const foam = (x: number, z: number, k = 1) => put(x + rnd(-0.4, 0.4), 0.4, z + rnd(-0.4, 0.4), rnd(-0.3, 0.3), 0, rnd(-0.3, 0.3), rnd(1.4, 2.8), 0.8, 1.2, 0, 1.05, 1.15, 1.2, 0.55 * k);
+  /** something big hits the water */
+  function splash(x: number, z: number, k = 1) {
+    for (let i = 0; i < 46 * k; i++) { const a = rnd(0, 6.3), v = rnd(1, 6) * k; put(x + Math.cos(a) * 1.2, 0.15, z + Math.sin(a) * 1.2, Math.cos(a) * v, rnd(2.5, 9) * k, Math.sin(a) * v, rnd(0.6, 1.4), rnd(0.08, 0.22), 0, -11, 1.5, 1.6, 1.7, 1); }
+    for (let i = 0; i < 14 * k; i++) { const a = rnd(0, 6.3); put(x + Math.cos(a), 0.4, z + Math.sin(a), Math.cos(a) * 2.5, rnd(2, 5) * k, Math.sin(a) * 2.5, rnd(0.6, 1.1), 0.9, 2.4, -7, 1.3, 1.4, 1.5, 0.6); foam(x + rnd(-2, 2), z + rnd(-2, 2)); }
+  }
+  /** bits of glass, trim and metal knocked off in a crash */
+  function debris(x: number, y: number, z: number, vx: number, vz: number, n = 26) {
+    for (let i = 0; i < n; i++) { const g = i % 3 ? rnd(0.05, 0.2) : rnd(0.7, 1); put(x + rnd(-0.6, 0.6), y + rnd(-0.2, 0.6), z + rnd(-0.6, 0.6), vx * rnd(0.1, 0.9) + rnd(-3.5, 3.5), rnd(2, 9), vz * rnd(0.1, 0.9) + rnd(-3.5, 3.5), rnd(0.9, 1.9), rnd(0.05, 0.16), 0, -13, g, g, g * 1.05, 1); }
+  }
   function sparks(x: number, y: number, z: number, n = 14) {
     for (let k = 0; k < n; k++) { const a = rnd(0, 6.3), v = rnd(2, 9); put(x, y, z, Math.cos(a) * v, rnd(1, 7), Math.sin(a) * v, rnd(0.25, 0.7), 0.09, 0, -16, 7, 3.4, 0.9, 1); }
   }
@@ -120,5 +146,5 @@ export function makeEffects(scene: THREE.Scene) {
       for (let k = 0; k < raining * 5; k++) { const a = rnd(0, 6.3), r = rnd(2, 15); put(cam.position.x + Math.cos(a) * r, 0.06, cam.position.z + Math.sin(a) * r, 0, rnd(0.5, 1.2), 0, 0.16, 0.1, 0.5, 0, 0.7, 0.76, 0.84, 0.3); } // splashes
     }
   }
-  return { smoke, dust, fire, nitro, sparks, boom, money, skid, tick };
+  return { smoke, dust, sand, grass, spray, foam, splash, debris, fire, nitro, sparks, boom, money, skid, tick };
 }

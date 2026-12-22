@@ -31,6 +31,12 @@ export const A = {
   sir: null as unknown as Loop,
   /** squealing tyres, rain and tyre noise on the road: noise that is always running, turned up and down */
   loops: null as null | ((skid: number, rain: number, road?: number) => void),
+  /** the ground under the car: hissing sand, swishing grass, rushing water (how low or high it sounds, how loud) */
+  ground: null as null | ((freq: number, level: number) => void),
+  /** slow motion: everything sounds as if under water while this is on */
+  slow: null as null | ((on: boolean) => void),
+  /** sounds that stay clear in slow motion */
+  film: null as unknown as GainNode,
   skidV: 0,
   rainV: 0,
 };
@@ -77,7 +83,15 @@ export function audioInit(): void {
     lim.ratio.value = 10;
     lim.attack.value = 0.003;
     lim.release.value = 0.2;
-    A.master.connect(lim);
+    const muf = c.createBiquadFilter();
+    muf.type = 'lowpass';
+    muf.frequency.value = 20000;
+    A.master.connect(muf);
+    muf.connect(lim);
+    A.film = c.createGain();
+    A.film.gain.value = 0.6;
+    A.film.connect(lim);
+    A.slow = (on) => { muf.frequency.cancelScheduledValues(c.currentTime); muf.frequency.setTargetAtTime(on ? 420 : 20000, c.currentTime, on ? 0.05 : 0.25); };
     lim.connect(c.destination);
     A.radio = c.createGain();
     A.radio.gain.value = 0;
@@ -99,7 +113,7 @@ export function audioInit(): void {
       o.start();
       return { o, fl, g };
     };
-    A.me = engineVoice(c);
+    A.me = engineVoice(c, true);
     A.near = engineVoice(c);
     A.sir = loop('square', 2200);
     const noisy = (type: BiquadFilterType, f: number, q: number) => {
@@ -123,6 +137,17 @@ export function audioInit(): void {
       ra.gain.setTargetAtTime(rain * 0.075, t, 0.3);
       rd.gain.setTargetAtTime(road * 0.12, t, 0.15);
     };
+    const gs = c.createBufferSource(), gf = c.createBiquadFilter(), gg = c.createGain();
+    gs.buffer = nb;
+    gs.loop = true;
+    gf.type = 'bandpass';
+    gf.Q.value = 0.5;
+    gg.gain.value = 0;
+    gs.connect(gf);
+    gf.connect(gg);
+    gg.connect(A.master);
+    gs.start();
+    A.ground = (freq, level) => { gf.frequency.setTargetAtTime(freq, c.currentTime, 0.1); gg.gain.setTargetAtTime(level, c.currentTime, 0.12); };
     A.next = c.currentTime + 0.1;
     setInterval(sched, 25);
   } catch {
@@ -167,7 +192,7 @@ export interface EngineVoice {
    *  pan: -1 left .. 1 right, pitch: extra pitch (a car coming towards you sounds higher), gear: to hear gear changes */
   set(t: string, rpm: number, load: number, level: number, pan?: number, pitch?: number, gear?: number): void;
 }
-function engineVoice(c: AudioContext): EngineVoice {
+function engineVoice(c: AudioContext, mine = false): EngineVoice {
   const o1 = c.createOscillator(), o2 = c.createOscillator(), n = c.createBufferSource();
   const g1 = c.createGain(), g2 = c.createGain(), gn = c.createGain(), bp = c.createBiquadFilter(), lp = c.createBiquadFilter(), sh = c.createWaveShaper(), out = c.createGain();
   const pn = 'createStereoPanner' in c ? c.createStereoPanner() : null;
@@ -210,7 +235,7 @@ function engineVoice(c: AudioContext): EngineVoice {
       silent = false;
       const e = ENG[engOf(t)];
       if (t !== kind) { kind = t; o1.type = e.wave; lastG = gear; }
-      if (gear > lastG) { dipT = now + 0.11; if (e.pop && load > 0.5) play((q) => { hiss(q + 0.03, 0.06, 0.22, 'lowpass', 700); tone(85, q + 0.03, 0.06, 'square', 0.05); }); } // changing up: a short dip (and a crackle from sporty exhausts)
+      if (gear > lastG) { dipT = now + 0.11; if (mine && e.pop && load > 0.5) play((q) => { hiss(q + 0.03, 0.06, 0.22, 'lowpass', 700); tone(85, q + 0.03, 0.06, 'square', 0.05); }); } // changing up: a short dip (and a crackle from sporty exhausts)
       lastG = gear;
       const f = (e.idle + (e.top - e.idle) * rpm) * pitch, dip = now < dipT;
       o1.frequency.setTargetAtTime(f, now, 0.045);
@@ -310,6 +335,28 @@ export const sfx = {
   flung: () => play((t) => { hiss(t, 1.1, 0.35, 'bandpass', 500); tone(180, t, 0.9, 'sawtooth', 0.06, null, 900); hiss(t + 0.02, 0.5, 0.5, 'lowpass', 1500); tone(55, t, 1.4, 'sine', 0.55, null, 28); for (let k = 0; k < 5; k++) hiss(t + 0.03 + k * 0.04, 0.08, 0.3, 'highpass', 3000); }),
   // knocked out: a heavy hit, then a falling tone like everything slowing down
   knocked: () => play((t) => { tone(60, t, 1.2, 'sine', 0.6, null, 22); hiss(t, 0.9, 0.5, 'lowpass', 400); tone(660, t + 0.1, 1.3, 'triangle', 0.08, null, 110); tone(880, t + 0.2, 1.1, 'sine', 0.04, null, 140); }),
+  // into the sea at speed: a slap, then water falling back
+  splash: (k = 1) => play((t) => { tone(80, t, 0.3, 'sine', 0.4 * k, null, 35); hiss(t, 0.5, 0.5 * k, 'lowpass', 1500); hiss(t + 0.06, 1.3, 0.28 * k, 'bandpass', 2600); hiss(t + 0.25, 1.5, 0.16 * k, 'highpass', 4200); }),
+  wade: () => play((t) => { hiss(t, 0.28, 0.1, 'bandpass', 900 + Math.random() * 700); }),
+  // a car sent flying in slow motion: one huge stretched-out hit, a deep note sinking away, wind, and a slow heartbeat
+  slowmo: () => play((t) => {
+    const f = A.film;
+    tone(110, t, 2.6, 'sine', 0.6, f, 24);
+    tone(55, t, 3.2, 'triangle', 0.3, f, 30);
+    hiss(t, 1.6, 0.5, 'lowpass', 420, f);
+    for (let i = 0; i < 12; i++) hiss(t + 0.05 + i * 0.09 + Math.random() * 0.05, 0.3, 0.1, 'bandpass', 2200 + Math.random() * 3200, f); // glass, slowly
+    hiss(t + 0.35, 0.9, 0.16, 'bandpass', 480, f);
+    hiss(t + 1.1, 0.95, 0.2, 'bandpass', 330, f);
+    for (const b of [0.95, 1.85, 2.7]) { tone(58, t + b, 0.2, 'sine', 0.55, f, 38); tone(52, t + b + 0.22, 0.22, 'sine', 0.4, f, 34); }
+  }),
+  // and when it comes down
+  slam: () => play((t) => {
+    const f = A.film;
+    tone(75, t, 1.1, 'sine', 0.8, f, 22);
+    hiss(t, 0.8, 0.6, 'lowpass', 700, f);
+    for (let i = 0; i < 7; i++) hiss(t + i * 0.05 + Math.random() * 0.03, 0.12, 0.26, 'bandpass', 900 + Math.random() * 2800, f);
+    for (const q of [233, 349, 523]) tone(q, t + 0.02, 1, 'triangle', 0.04, f);
+  }),
   jump: () => play((t) => { hiss(t, 0.08, 0.12, 'lowpass', 900); tone(240, t, 0.12, 'sine', 0.06, null, 420); }),
   land: () => play((t) => { hiss(t, 0.09, 0.2, 'lowpass', 500); }),
   rung: () => play((t) => { tone(1240 + Math.random() * 200, t, 0.09, 'triangle', 0.04); hiss(t, 0.03, 0.1, 'highpass', 4000); }),

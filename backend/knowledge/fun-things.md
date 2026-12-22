@@ -71,4 +71,6 @@ A flying car never comes down on a roof or in an alley: it glides to the nearest
 - The town is busier and more like a real place: grandmas walk slowly with a walking stick, older men are bald with a few white hairs, children walk beside their mum or dad (girls in skirts, boys in shorts, some with a school bag), and people walk in their own way: on the phone, with a bag, or with their hands in their pockets.
 - Trucks, buses, bicycles and motorbikes look real now: rounded cabs and mirrors, big bus windows and glass doors, spoked bicycle wheels that turn, and a motorbike engine with fins.
 - The roads look worn: tyre tracks, filled cracks, patches, a concrete gutter with drains by the kerb, and painted lines that have worn thin.
-
+- Hit a car hard and you see it fly in slow motion like in a film, with deep, stretched-out sound. Press Space to skip it. When other real players are in town the picture stays on your car, because time cannot slow down for everyone.
+- There are no walls at the edge of town any more. Drive onto the beach: the sand slows you down and flies up behind the wheels. In the sea water sprays up on both sides and the car floats; the current brings you back if you go too far out. On the grass the wheels throw up blades of grass and earth.
+- Driving is more forgiving: brushing a pole, a wall or another car slides you along it. Only a hit in the middle of the bumper stops you. If you are stuck between poles, keep the pedal pressed for a second and the car gets out.

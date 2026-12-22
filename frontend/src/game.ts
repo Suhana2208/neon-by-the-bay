@@ -22,6 +22,9 @@ import { vehParts } from './gfx/vehicles';
 import { makeEffects } from './gfx/effects';
 import { setupExtras } from './play/extras';
 import { setupVersus } from './play/versus';
+import { outOfWalls, touchPosts, touchCar } from './play/collide';
+import { makeCine } from './play/cine';
+import { SHORE, seaDepth, groundAt, outside, overEdge, FEEL } from './world/ground';
 
 export function startGame(){
 const S4=B-2.4;   // people walk a square loop around each block's sidewalk; this is one side of it
@@ -162,7 +165,7 @@ plane(W+R/2,W+110,-900,W+900,.01,sandLook(new THREE.MeshStandardMaterial({map:re
 const seaN=nmap(256,256,g=>{g.fillStyle=grey(128);g.fillRect(0,0,256,256);for(let k=0;k<260;k++){const v=rnd(40,220);g.fillStyle=`rgba(${v|0},${v|0},${v|0},.35)`;g.beginPath();g.ellipse(rnd(0,256),rnd(0,256),rnd(8,30),rnd(3,8),0,0,7);g.fill()}},.9);
 // the sea: turquoise and see-through in the shallows, deep blue further out. Two sets of wave bumps slide
 // across each other (so the ripples never look like one picture being dragged), and it reflects the sky
-const SHORE=W+70,seaU={uT:{value:0},shallow:{value:new THREE.Color(0x46d1c6)},deep:{value:new THREE.Color(0x0a4f7a)}};
+const seaU={uT:{value:0},shallow:{value:new THREE.Color(0x46d1c6)},deep:{value:new THREE.Color(0x0a4f7a)}};
 const seaM=new THREE.MeshStandardMaterial({roughness:.12,metalness:.05,envMapIntensity:.5,normalMap:rep(seaN,60,90),normalScale:new THREE.Vector2(.7,.7),transparent:true});
 seaM.onBeforeCompile=sh=>{Object.assign(sh.uniforms,seaU);
  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vW;').replace('#include <fog_vertex>','#include <fog_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -544,7 +547,7 @@ function ridePose(m,ph,pedal){const u=m.userData,[hl,hr,sl,sr]=u.limbs,a=pedal?M
  hl.rotation.x=-1.25+a;hr.rotation.x=-1.25-a;u.knees[0].rotation.x=1.3-a*.8;u.knees[1].rotation.x=1.3+a*.8;
  sl.rotation.x=sr.rotation.x=-1.05;u.elbows[0].rotation.x=u.elbows[1].rotation.x=-.35}
 const SEAT={moto:[.88,-.3],bike:[.62,-.22]};   // how high the rider sits, and how far back
-function seatRider(m,c,lean){const[y,b]=SEAT[c.t],s=Math.sin(c.h),k=Math.cos(c.h),gy=(onWalk(c.x,c.z)?.3:0)+(c.py||0);
+function seatRider(m,c,lean){const[y,b]=SEAT[c.t],s=Math.sin(c.h),k=Math.cos(c.h),gy=(c.gy??vehY(c.x,c.z))+(c.py||0);
  m.position.set(c.x+s*b,gy+y-.9,c.z+k*b);m.rotation.set(.12,c.h,lean)}
 // people: about 1.75 m tall, built from smooth shapes: a shaped torso (a "lathe" outline spun round),
 // a jaw, ears, eyes with irises, lips, many hair styles, sleeves, shoes with soles.
@@ -664,8 +667,15 @@ function animate(m,speed,dt){const u=m.userData,run=clamp((speed-3.5)/4,0,1);u.p
 const inb=(i,j)=>i>=0&&i<=N&&j>=0&&j<=N;
 const lanePt=(i,j,d)=>{const h=d*Math.PI/2;return[i*C-Math.cos(h)*3.5,j*C+Math.sin(h)*3.5]};
 const onWalk=(x,z)=>{const u=((x+R/2)%C+C)%C,w=((z+R/2)%C+C)%C;return x>0&&x<W&&z>0&&z<W&&u>R&&w>R};
+// how high you stand: up on a sidewalk, or sunk into the sea (a car floats door-deep, a person wades up to the chest)
+const vehY=(x,z)=>onWalk(x,z)?.3:-.6*seaDepth(x),footY=(x,z)=>onWalk(x,z)?.3:-1.05*seaDepth(x);
+const onPark=(x,z)=>parks.some(([a,b])=>x>a+2&&x<a+B-2&&z>b+2&&z<b+B-2);
+const inSolid=(x,z,r)=>{for(const s of solids)if(x>s.x0-r&&x<s.x1+r&&z>s.z0-r&&z<s.z1+r)return true;return false};
+function nearPosts(x,z){const i=Math.floor(x/6),j=Math.floor(z/6),L=[];for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){const l=postG.get(pkey(a,b));if(l)for(const q of l)L.push(q)}return L}
+let edgeT=-99;function softEdge(o,dt){const[ex,ez]=overEdge(o.x,o.z);if(!ex&&!ez)return 0;const k=Math.min(1,dt*1.4);o.x-=ex*k;o.z-=ez*k;   // no wall round the town: you are carried back gently
+ if(clock-edgeT>12){edgeT=clock;toast(ex>0?'The current brings you back to the beach':'Nothing but fields out here. The town is behind you')}return Math.hypot(ex,ez)}
 // in the air: only walls taller than you stop you, and the highest thing under you is your floor
-function hitAt(x,z,r,y){if(!(y>.6))return hit(x,z,r);if(x<-R/2+r||x>W+66||z<-R/2+r||z>W+R/2-r)return true;for(const s of solids)if(s.top>y+.05&&x>s.x0-r&&x<s.x1+r&&z>s.z0-r&&z<s.z1+r)return true;return false}
+function hitAt(x,z,r,y){if(!(y>.6))return hit(x,z,r);if(outside(x,z))return true;for(const s of solids)if(s.top>y+.05&&x>s.x0-r&&x<s.x1+r&&z>s.z0-r&&z<s.z1+r)return true;return false}
 function floorAt(x,z){let f=0;for(const s of solids)if(x>s.x0-.3&&x<s.x1+.3&&z>s.z0-.3&&z<s.z1+.3)f=Math.max(f,s.top);return f}
 // flying (superpower) and falling, on foot or in a car: P.alt is how high you are
 function altTick(dt){if(P.inside||P.roof||!(P.alt>0||P.flyT>0)){P.alt=0;return}
@@ -674,10 +684,10 @@ function altTick(dt){if(P.inside||P.roof||!(P.alt>0||P.flyT>0)){P.alt=0;return}
  if(c&&!(P.flyT>0)){const top=floorAt(c.x,c.z),lane=q=>Math.abs(q-Math.round(q/C)*C)<R/2-1.8,out=c.x<-R/2||c.x>W+R/2||c.z<-R/2||c.z>W+R/2;if(!out&&!lane(c.x)&&!lane(c.z)){   // a car never comes down on a building: it glides to the nearest road first
   const rx=Math.round(c.x/C)*C,rz=Math.round(c.z/C)*C,byX=Math.abs(rx-c.x)<Math.abs(rz-c.z),tx=byX?rx:c.x,tz=byX?c.z:rz,d=Math.hypot(tx-c.x,tz-c.z)||1,st=Math.min(d,16*dt);
   c.x+=(tx-c.x)/d*st;c.z+=(tz-c.z)/d*st;P.vy=P.alt<top+2.5?Math.max(P.vy,4):Math.max(P.vy,-5);c.v*=1-Math.min(1,dt*2);if(c.toss)c.toss.t=Math.max(c.toss.t,.5)}}
- P.alt+=P.vy*dt;if(P.alt<=f){P.alt=f;P.vy=0;if(was<-9){shake=.4;sfx.crash(.4)}
+ P.alt+=P.vy*dt;if(P.alt<=f){P.alt=f;P.vy=0;if(was<-5&&seaDepth(p.x)>.05){fxp.splash(p.x,p.z,c?1.2:.7);sfx.splash(c?1:.6)}else if(was<-9){shake=.4;sfx.crash(.4)}
   if(f&&!c&&!(P.flyT>0)){const L=ladders.find(L=>p.x>L.b.x0+.5&&p.x<L.b.x1-.5&&p.z>L.b.z0+.5&&p.z<L.b.z1-.5);if(L){P.roof=L;P.y=L.top;P.alt=0;return}}}   // landed on a roof with a ladder: walk about up there
  if(c)c.py=P.alt;else P.y=P.alt}
-function hit(x,z,r,noPosts){if(x<-R/2+r||x>W+66||z<-R/2+r||z>W+R/2-r)return true;for(const s of solids)if(x>s.x0-r&&x<s.x1+r&&z>s.z0-r&&z<s.z1+r)return true;return!noPosts&&hitPost(x,z,r)}
+function hit(x,z,r,noPosts){return outside(x,z)||inSolid(x,z,r)||!noPosts&&hitPost(x,z,r)}
 // is (x,z) inside a car's body? (a box 4.4 m long and 2 m wide, turned the way the car points)
 function inCar(x,z,r){for(const c of cars){if(c===P.car)continue;const dx=x-c.x,dz=z-c.z,s=Math.sin(c.h),k=Math.cos(c.h);const T=VT[c.t];if(Math.abs(dx*s+dz*k)<T.len+r&&Math.abs(dx*k-dz*s)<T.wid+r)return true}return false}
 const far2d=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
@@ -728,6 +738,7 @@ function dress(){const u=P.m.userData;(u.gear||[]).forEach(o=>o.parent&&o.parent
 function makePlayer(id){if(P.m)dropMesh(P.m);P.who=id;const h=HEROES[id];P.m=pedMesh(h.shirt,h.gender,{...h.look,size:1});P.m.visible=P.mode==='foot';P.m.position.set(P.x,0,P.z);P.m.rotation.y=P.h;dress();$('name').textContent=h.name}
 makePlayer('maya');
 // where the world thinks you are: your car, the shop door you went through, or you
+const ang2=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const ppos=()=>P.mode==='car'?P.car:P.inside?P.inside.pp:P;
 function marker(col){const g=new THREE.Group(),beam=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.2,40,20,1,true),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.3,side:THREE.DoubleSide,depthWrite:false}));
  beam.position.y=20;const ring=new THREE.Mesh(new THREE.TorusGeometry(2.6,.2,8,32),new THREE.MeshBasicMaterial({color:col}));ring.rotation.x=Math.PI/2;ring.position.y=.4;g.add(beam,ring);g.visible=false;scene.add(g);return g}
@@ -931,24 +942,25 @@ let talkT=0;
 function audioTick(){if(!A.ctx)return;const t=A.ctx.currentTime,car=P.mode==='car',c=P.car,vt=car&&VT[c.t];
  // someone is talking on voice chat: the game's own music and noise go down so you can hear them clearly
  if(voice){voice.mute(!A.on);if(voice.level()>.012)talkT=clock+.7}const duck=talkT>clock;
- A.master.gain.setTargetAtTime(A.on?(duck?.35:.6):0,t,duck?.06:.5);   // .6: the limiter at the end lifts everything a little
+ A.master.gain.setTargetAtTime(A.on?(duck?.35:.6):0,t,duck?.06:.5);A.film.gain.setTargetAtTime(A.on?(duck?.35:.6):0,t,.05);const slow=CINE.on?.55:1;   // .6: the limiter at the end lifts everything a little
  A.radio.gain.setTargetAtTime(A.mus&&STATIONS[A.st]?(car?.36:.2)*(duck?.4:1):0,t,.3);   // music: quieter on foot, a bit louder in the car, never louder than the engine
  // your engine: the note climbs through each gear and drops when it changes up; a bus or truck is deep, a sports car sharp
  const v=car?Math.abs(c.v):0;
  if(car&&!vt.pedal){const k=engOf(c.t);let[g,r]=gearRpm(k,v,vt.max);if(c.air||P.alt>0)r=.25+(P.thr>0?.65:0);else if(P.thr>0&&v<4)r=Math.max(r,.3);
-  A.me.set(k,r,P.thr>0?1:P.thr<0?.3:.12,.24,0,1,g);
+  A.me.set(k,r,P.thr>0?1:P.thr<0?.3:.12,.24,0,slow,g);
   if(vt.heavy){if(v>6)c.abArm=1;else if(v<.5&&c.abArm){c.abArm=0;sfx.airbrake()}}}   // a bus or truck hisses its air brakes when it stops
  else A.me.set('car',0,0,0);
- // the nearest car, bus or motorbike going past: louder as it comes, from the side it is on, higher while it comes towards you
+ // the nearest car, truck or bus going past (bicycles and motorbikes pass silently): louder as it comes, from the side it is on, higher while it comes towards you
  const pp=ppos();let nb=null,nd=48;
- if(!P.inside){for(const o of cars){if(o===c||o.t==='bike'||Math.abs(o.v)<1)continue;const d=Math.hypot(o.x-pp.x,o.z-pp.z);if(d<nd){nd=d;nb=o}}
-  for(const b of bots){if(b.ride==='foot'||b.ride==='bike'||b.stopT>0)continue;const d=Math.hypot(b.x-pp.x,b.z-pp.z);if(d<nd){nd=d;nb={x:b.x,z:b.z,h:b.h||0,v:BOT_SPD[b.ride],t:b.ride}}}}
+ if(!P.inside){for(const o of cars){if(o===c||VT[o.t].two||Math.abs(o.v)<1)continue;const d=Math.hypot(o.x-pp.x,o.z-pp.z);if(d<nd){nd=d;nb=o}}
+  for(const b of bots){if(b.ride==='foot'||VT[b.ride].two||b.stopT>0)continue;const d=Math.hypot(b.x-pp.x,b.z-pp.z);if(d<nd){nd=d;nb={x:b.x,z:b.z,h:b.h||0,v:BOT_SPD[b.ride],t:b.ride}}}}
  if(nb){const e=camera.matrixWorld.elements,dx=nb.x-camera.position.x,dz=nb.z-camera.position.z,dl=Math.hypot(dx,dz)||1,pv=car?c.v:0,ph=car?c.h:0,
    vr=((Math.sin(nb.h)*nb.v-Math.sin(ph)*pv)*-dx+(Math.cos(nb.h)*nb.v-Math.cos(ph)*pv)*-dz)/dl,k=engOf(nb.t),[g,r]=gearRpm(k,nb.v,VT[nb.t].max);
-  A.near.set(k,r,.6,(1-nd/48)**2*(car?.16:.26),clamp((dx*e[0]+dz*e[2])/dl,-1,1)*.8,clamp(260/(260-vr),.8,1.25),g)}
+  A.near.set(k,r,.6,(1-nd/48)**2*(car?.16:.26),clamp((dx*e[0]+dz*e[2])/dl,-1,1)*.8,clamp(260/(260-vr),.8,1.25)*slow,g)}
  else A.near.set('car',0,0,0);
  // tyres rumbling on the road (and a far-off hum of traffic when you walk outside)
- A.loops(car&&!c.air?A.skidV||0:0,A.rainV||0,car?(c.air||P.alt>0?0:Math.min(1,v/30)*(vt.heavy?1.3:vt.two?.6:1)):P.inside?0:.12);
+ A.loops(car&&!c.air?A.skidV||0:0,A.rainV||0,car?(c.air||P.alt>0||c.gnd&&c.gnd!=='road'?0:Math.min(1,v/30)*(vt.heavy?1.3:vt.two?.6:1)):P.inside?0:.12);
+ {const q=car&&!c.air&&!(P.alt>0)&&c.gnd,k=Math.min(1,v/14);A.ground(q==='sea'?700+k*900:q==='sand'?1500+k*900:2600,q==='sea'?.05+k*.3:q==='sand'?k*.17:q==='grass'?k*.13:0)}   // hissing sand, swishing grass, rushing water
  const near=cars.reduce((m,o)=>o.kind==='police'?Math.min(m,Math.hypot(o.x-pp.x,o.z-pp.z)):m,1e9);
  A.sir.g.gain.setTargetAtTime(clamp(1-near/140,0,1)*.05,t,.1);A.sir.o.frequency.setTargetAtTime((clock*2.5|0)%2?720:960,t,.02)}
 
@@ -983,13 +995,21 @@ function launch(o,c,imp,quiet){const dx=o.x-c.x,dz=o.z-c.z,L=Math.hypot(dx,dz)||
  const wasCop=o.kind==='police';if(o.rider)o.rider.visible=false;o.was=o.kind;o.kind='flying';o.v=0;o.y=o.m.position.y;o.rx=0;o.rz=0;o.m.rotation.order='YXZ';
  o.fly={vx:fx*push,vz:fz*push,vy:6+imp*.28,sx:rnd(-1,1)*7,sz:rnd(-1,1)*7};
  if(quiet){fxp.sparks(o.x,.8,o.z,24);sfx.crash(1);shake=.6;return}
- stats.fly++;addXP(25);EX.style('Smash',220);fxp.sparks(o.x,.8,o.z,24);unlock('air');if(stats.fly>=10)unlock('wrecker');sfx.crash(1);shake=.7;if(wasCop)addWanted(1);else if(o.was==='traffic')addWanted(1);missionEvent('fly',wasCop)}
-function flyTick(c,dt){const f=c.fly,ox=c.x,oz=c.z;f.vy-=22*dt;c.x+=f.vx*dt;c.z+=f.vz*dt;c.y+=f.vy*dt;c.rx+=f.sx*dt;c.rz+=f.sz*dt;
+ stats.fly++;addXP(25);EX.style('Smash',220);fxp.sparks(o.x,.8,o.z,24);unlock('air');if(stats.fly>=10)unlock('wrecker');sfx.crash(1);shake=.7;if(wasCop)addWanted(1);else if(o.was==='traffic')addWanted(1);
+ fxp.debris(o.x,.9,o.z,o.fly.vx,o.fly.vz);if(c===P.car)filmFly(o);missionEvent('fly',wasCop)}
+// the film shot (play/cine.ts). With other real players in town the world cannot slow down for one person, so there
+// only the flying car itself goes into slow motion and you keep driving
+const CINE=makeCine({solid:inSolid,groundY:vehY,onStart(){document.body.classList.add('cine');if(A.slow)A.slow(true);sfx.slowmo()},
+ onLand(o){shake=.5;sfx.slam();if(seaDepth(o.x)<.05)for(let k=0;k<10;k++)fxp.smoke(o.x+rnd(-1.5,1.5),vehY(o.x,o.z)+.1,o.z+rnd(-1.5,1.5),.9)},
+ onEnd(){document.body.classList.remove('cine');if(A.slow)A.slow(false)}});
+function filmFly(o){const f=o.fly;f.vy+=3;f.sx*=.6;f.sz*=.6;if([...others.values()].some(q=>!q.bot)){f.slow=.4;if(!(slowSnd>clock)){slowSnd=clock+5;sfx.slowmo()}}else CINE.start(o)}
+let slowSnd=0;
+function flyTick(c,dt){const f=c.fly,ox=c.x,oz=c.z;if(f.slow)dt*=f.slow;if((f.slow||CINE.car===c)&&rand()<dt*70){fxp.smoke(c.x,c.y+.7,c.z,.6);if(rand()<.35)fxp.sparks(c.x,c.y+.6,c.z,1)}f.vy-=22*dt;c.x+=f.vx*dt;c.z+=f.vz*dt;c.y+=f.vy*dt;c.rx+=f.sx*dt;c.rz+=f.sz*dt;
  if(hit(c.x,c.z,1.2,true)){c.x=ox;c.z=oz;f.vx*=-.35;f.vz*=-.35}                    // bounced off a building
- const floor=onWalk(c.x,c.z)?.3:0;
- if(c.y<=floor&&f.vy<0){c.y=floor;
+ const floor=vehY(c.x,c.z);
+ if(c.y<=floor&&f.vy<0){c.y=floor;f.down=true;const wet=seaDepth(c.x)>.05;if(wet&&f.vy<-3){fxp.splash(c.x,c.z,1.3);sfx.splash(1);f.vy=Math.max(f.vy,-4)}
   if(f.vy<-5){f.vy*=-.35;f.vx*=.6;f.vz*=.6;f.sx*=.5;f.sz*=.5;sfx.crash(.5)}                // bounce
-  else{c.fly=null;const keep=c.was!=='police'&&c.hp>0,up=keep||Math.cos(c.rx)*Math.cos(c.rz)>0;c.rx=up?0:Math.PI;c.rz=0;c.y=floor+(up?0:1.6);c.kind=c.was;
+  else{c.fly=null;c.gy=floor;const keep=c.was!=='police'&&c.hp>0,up=keep||Math.cos(c.rx)*Math.cos(c.rz)>0;c.rx=up?0:Math.PI;c.rz=0;c.y=floor+(up?0:1.6);c.kind=c.was;
    if(keep){c.kind='parked';c.v=0;c.hp=Math.max(c.hp,VT[c.t].hp*.35);c.m.position.set(c.x,floor,c.z);c.m.rotation.set(0,c.h,0);return}wreck(c)}}   // lands on its wheels and still drives (police cars break)
  c.m.position.set(c.x,c.y,c.z);c.m.rotation.set(c.rx,c.h,c.rz)}
 // doors: E near a shop door takes you inside; E by the EXIT brings you back out
@@ -1114,6 +1134,12 @@ seedRand(77);const ramps=[];
 function rampTick(c,v){const q=rampY(c),prev=c.py||0;
  if(q&&Math.cos(c.h-q.r.h)>.5){c.py=q.y;c.onRamp=q.r}
  else{if(c.onRamp&&prev>1.1&&v>10){c.air={vy:v*.3,t:0};c.py=prev}else c.py=0;c.onRamp=null}}
+// tufts of tall grass in the fields around the town
+{const gs=[];for(let k=0;k<9;k++){const g=new THREE.BufferGeometry(),h=rnd(.35,.75),w=.035;g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-w,0,0,w,0,0,rnd(-.05,.05),h,rnd(.08,.25)]),3));g.setAttribute('normal',new THREE.BufferAttribute(new Float32Array([0,1,0,0,1,0,0,1,0]),3));g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(6),2));
+  g.rotateY(rnd(0,6.3));g.translate(rnd(-.22,.22),0,rnd(-.22,.22));gs.push(tint(g,pick([0x6d8a4a,0x7b9455,0x93a05c,0x5c7c40])))}
+ const L=[];for(let k=0;k<150;k++){const a=rnd(-R-60,W+R/2-4),e=R/2+rnd(2,85),side=k%3,cx=side?a:-e,cz=side===0?rnd(-40,W+40):side===1?-e:W+e;
+  for(let q=0;q<6;q++){const x=cx+rnd(-3,3),z=cz+rnd(-3,3);if(groundAt(x,z)==='grass')L.push([x,-.04,z,rnd(0,6.3)])}}
+ many(mergeC(gs),new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.95}),L,false)}
 seedRand(null);
 function rampY(c){for(const r of ramps){const s=Math.sin(r.h),k=Math.cos(r.h),dx=c.x-r.x,dz=c.z-r.z,u=dx*s+dz*k,w=dx*k-dz*s;if(Math.abs(w)<2.1&&u>0&&u<6)return{y:u/6*1.5,r,u}}return null}
 function airTick(c,dt){const a=c.air;a.t+=dt;a.vy-=22*dt;c.py+=a.vy*dt;c.x+=Math.sin(c.h)*c.v*dt;c.z+=Math.cos(c.h)*c.v*dt;
@@ -1252,7 +1278,7 @@ function officersTick(dt,pp){
     tracer(ox,oy,oz,pp.x+mx,(onWalk(pp.x,pp.z)?.3:0)+(P.mode==='car'?.9:1.2),pp.z+mz);if(ok)hurtPlayer(8);
     if(rand()<.15)say(f.m,pick(['Drop the weapon!','Get down!','Stop resisting!']))}}
   else if(!P.inside&&d>1.4){spd=wanted>=2?6.5:6;                        // run after you (around walls if needed)
-   for(const o of[0,.7,-.7,1.4,-1.4]){const a=f.h+o,nx=f.x+Math.sin(a)*spd*dt,nz=f.z+Math.cos(a)*spd*dt;if(!hit(nx,nz,.35)){f.x=nx;f.z=nz;break}}}
+   for(const o of[0,.7,-.7,1.4,-1.4]){const a=f.h+o,nx=f.x+Math.sin(a)*spd*dt,nz=f.z+Math.cos(a)*spd*dt;if(!hit(nx,nz,.35)&&nx<SHORE+3){f.x=nx;f.z=nz;break}}}
   const run=animate(f.m,spd,dt);
   f.m.position.set(f.x,gy+(spd?Math.abs(Math.sin(f.m.userData.ph))*(.025+run*.05):0),f.z);f.m.rotation.set(run*.2,f.h,0)}}
 // ---- every frame ----
@@ -1300,40 +1326,61 @@ function update(dt){
  else if(P.mode==='foot'){if(!P.roof&&!P.alt)P.y=0;
   if(keys.Space&&!P.spWas&&!(P.flyT>0)&&!(P.jy>0)&&!(P.koT>0)&&P.alt<.3){P.jv=6.6;P.jy=.01;sfx.jump();EX.did('hop')}P.spWas=keys.Space;   // Space: jump
   if(P.jy>0){P.jy+=P.jv*dt;P.jv-=19*dt;if(P.jy<=0){P.jy=0;P.jv=0;sfx.land()}}const air=P.alt>1,RB=P.roof&&P.roof.b,H=RB?(x,z,r)=>x<RB.x0+r||x>RB.x1-r||z<RB.z0+r||z>RB.z1-r:P.inside?hitIn:air?(x,z,r)=>hitAt(x,z,r,P.alt):(x,z,r)=>hit(x,z,r)||!inCar(P.x,P.z,r)&&inCar(x,z,r),run=keys.ShiftLeft||keys.ShiftRight;P.h+=tr*2.8*dt;
-  const sp=fw*(fw<0?3:P.flyT>0?17:run?11*(P.boost>0?P.boostK:1):6)*(P.inside?1:VS.speed()),nx=P.x+Math.sin(P.h)*sp*dt,nz=P.z+Math.cos(P.h)*sp*dt;   // jog 6 m/s, hold Shift to sprint 11 m/s
+  const wade=P.inside||P.roof||air?0:seaDepth(P.x),sp=fw*(fw<0?3:P.flyT>0?17:run?11*(P.boost>0?P.boostK:1):6)*(P.inside?1:VS.speed())*(1-.6*wade),nx=P.x+Math.sin(P.h)*sp*dt,nz=P.z+Math.cos(P.h)*sp*dt;   // jog 6 m/s, hold Shift to sprint 11 m/s
   let bp=null;if(!H(nx,P.z,.4)&&(air||!(bp=body(nx,P.z))))P.x=nx;if(!H(P.x,nz,.4)){const b2=!air&&body(P.x,nz);if(!b2)P.z=nz;else bp=b2}
+  if(!P.inside&&!P.roof)softEdge(P,dt);if(wade>.02&&sp&&(P.wadeT=(P.wadeT||0)-dt)<=0){P.wadeT=.34;sfx.wade();for(const e of[-1,1])fxp.spray(P.x,P.z,Math.cos(P.h)*e,-Math.sin(P.h)*e,0,0,.4);fxp.foam(P.x,P.z,.8)}
   if(bp&&sp)bump(bp);                                    // you can't walk through people any more
   const r=animate(P.m,Math.abs(sp),dt),rp=!P.inside&&!P.roof&&!(P.alt>.3)&&rampY(P);
   if(P.eatT>0){const u=P.m.userData,k=Math.sin(Math.min(1,P.eatT/.75)*Math.PI);u.limbs[3].rotation.x=-.25-k*.75;u.elbows[1].rotation.x=-.3-k*1.9}   // hand to mouth
   {const u=P.m.userData;if(u.foodG)u.foodG.rotation.x=-(u.limbs[3].rotation.x+u.elbows[1].rotation.x)}
   if(P.jy>0){const u=P.m.userData;u.limbs[0].rotation.x=-.7;u.limbs[1].rotation.x=-.2;u.knees[0].rotation.x=1.2;u.knees[1].rotation.x=.6;u.limbs[2].rotation.x=u.limbs[3].rotation.x=-.9}   // in the air: knees up, arms out
-  P.m.position.set(P.x,Math.max(P.roof?P.y:P.alt>.3?P.alt:!P.inside&&onWalk(P.x,P.z)?.3:0,rp?rp.y:0)+(P.jy||0)+(sp&&!(P.jy>0)?Math.abs(Math.sin(P.m.userData.ph))*(.03+r*.06):0),P.z);P.m.rotation.set(P.flyT>0&&sp>0?1.05:sp>0?.04+r*.2:0,P.h,0);if(P.koT>0){P.m.rotation.x=-Math.PI/2;P.m.position.y+=.12}}
+  P.m.position.set(P.x,Math.max(P.roof?P.y:P.alt>.3?P.alt:P.inside?0:footY(P.x,P.z),rp?rp.y:-9)+(P.jy||0)+(sp&&!(P.jy>0)?Math.abs(Math.sin(P.m.userData.ph))*(.03+r*.06):0),P.z);P.m.rotation.set(P.flyT>0&&sp>0?1.05:sp>0?.04+r*.2:0,P.h,0);if(P.koT>0){P.m.rotation.x=-Math.PI/2;P.m.position.y+=.12}}
  else if(P.car.air)airTick(P.car,dt);
- else{const c=P.car,vt=VT[c.t],tn=EX.tune(),wetR=U.wet.value/tn.grip;let v=c.v;const sky=P.alt>1,HB=keys.Space&&!sky&&!(P.flyT>0),pace=VS.speed();
+ else{const c=P.car,vt=VT[c.t],tn=EX.tune(),wetR=U.wet.value/tn.grip;let v=c.v;const sky=P.alt>1,gnd=c.gnd=sky?'road':onPark(c.x,c.z)?'grass':groundAt(c.x,c.z),dep=sky?0:seaDepth(c.x),F=FEEL[gnd],HB=keys.Space&&!sky&&!(P.flyT>0),pace=VS.speed();
   const nos=c.nosOn=(keys.ShiftLeft||keys.ShiftRight)&&!vt.pedal&&P.nos>1&&fw>0&&!EX.frozen&&!(P.koT>0);if(P.koT>0)v-=v*Math.min(1,dt*3);if(nos)P.nos=Math.max(0,P.nos-26*dt/tn.nos);
-  const top=vt.max*tn.max*pace*(nos?1.28:1)*(P.boost>0&&vt.pedal?1.3:1),acc=vt.acc*tn.acc*(nos?2:1),brake=35*(1-wetR*.25);
+  const top=Math.max(Math.min(vt.max,5),vt.max*tn.max*pace*(nos?1.28:1)*(P.boost>0&&vt.pedal?1.3:1)*(F.top-(gnd==='sea'?.24*dep:0))),acc=vt.acc*tn.acc*(nos?2:1)*F.acc,brake=35*(1-wetR*.25);
   c.braking=fw<0&&v>1||!!HB&&Math.abs(v)>2;
+  if(CINE.on&&v>14)v-=(v-14)*Math.min(1,dt*4);   // you are watching the film, so your own car eases off
   if(EX.frozen)v=0;else if(fw>0)v+=(v<0?35:acc*Math.max(.12,1-(v/top)**2*.8))*dt;else if(fw<0)v-=(v>0?brake:vt.acc*.75)*dt;else v-=v*Math.min(1,.5*dt);   // the faster you go, the harder it is to go faster
-  if(v>top)v-=(v-top)*Math.min(1,dt*1.6);v=Math.max(v,-Math.min(14,vt.max*.35));
+  if(v>top)v-=(v-top)*Math.min(1,dt*(1.6+2.4*dep));   // sand, grass and water slow you down little by little
+  v=Math.max(v,-Math.min(14,vt.max*.35));
   if(HB)v-=v*Math.min(1,(tr&&!vt.two?.55:2.2)*dt);
-  c.h+=tr*dt*(HB?vt.turn*1.45:vt.turn)*tn.grip*clamp(v/8,-1,1)*(1-.3*clamp((Math.abs(v)-22)/40,0,1));
+  c.h+=tr*dt*(HB?vt.turn*1.45:vt.turn)*tn.grip*F.grip*clamp(v/8,-1,1)*(1-.3*clamp((Math.abs(v)-22)/40,0,1));
   // drifting: with the handbrake on in a corner the back steps out, so the car points further into the bend than it travels
   const want=vt.two?0:(HB&&v>9?tr*.62:tr*wetR*.16*clamp((v-14)/20,0,1));c.slip+=(want-c.slip)*Math.min(1,dt*(HB?3.4:2.5*tn.grip));
-  const mh=c.h-c.slip,ox=c.x,oz=c.z;c.x+=Math.sin(mh)*v*dt;c.z+=Math.cos(mh)*v*dt;
+  const mh=c.h-c.slip,ox=c.x,oz=c.z;c.x+=Math.sin(mh)*v*dt;c.z+=Math.cos(mh)*v*dt;{const[ex,ez]=overEdge(c.x,c.z),e=softEdge(c,dt);if(e){v-=v*Math.min(1,dt*Math.min(1.2,e*.06));const d=ang2(Math.atan2(-ex,-ez)+(v<0?Math.PI:0),c.h);c.h+=clamp(Math.abs(d)>2.9?2:d,-1,1)*Math.min(1,Math.abs(v)/6)*dt*1.3}}   // and the car swings round towards town by itself
   if(c.toss){const T=c.toss;v-=v*Math.min(1,dt*2);c.x+=T.vx*dt;c.z+=T.vz*dt;T.rx+=T.sx*dt;T.rz+=T.sz*dt;if(!(P.alt>0)||(T.t-=dt)<0){c.toss=null;shake=.5;sfx.crash(.6);fxp.sparks(c.x,.4,c.z,14)}}   // flung by another player: you fly with it and drive on when you land
-  {const sk=!vt.two&&!c.onRamp&&!sky?Math.max(Math.abs(c.slip)*1.5-.12,c.braking&&v>12&&!HB?.22:0,fw>0&&v>0&&v<5?.12:0)*(1-U.wet.value*.8):0,gy=onWalk(c.x,c.z)?.3:0,s=Math.sin(c.h),k=Math.cos(c.h),bz=c.t==='bus'?-3.6:c.t==='truck'?-2.6:-1.38,bxx=vt.wid*.84;
-   A.skidV=Math.abs(v)>4?clamp(sk*1.6,0,1):0;for(const e of[-1,1]){const x=c.x+s*bz+k*bxx*e,z=c.z+k*bz-s*bxx*e;fxp.skid('p'+e,x,gy,z,Math.abs(v)>1?sk:0);if(sk>.14&&Math.abs(v)>4&&rand()<dt*40)fxp.smoke(x,gy,z,Math.min(1,sk*2));else if(Math.abs(v)>9&&c.x>W+R/2&&rand()<dt*25)fxp.dust(x,0,z)}
+  {const sk=!vt.two&&!c.onRamp&&!sky&&gnd==='road'?Math.max(Math.abs(c.slip)*1.5-.12,c.braking&&v>12&&!HB?.22:0,fw>0&&v>0&&v<5?.12:0)*(1-U.wet.value*.8):0,gy=vehY(c.x,c.z),s=Math.sin(c.h),k=Math.cos(c.h),sv=Math.abs(v),go=!sky&&!c.onRamp&&sv>2.5?gnd:'',bz=vt.two?-.55:c.t==='bus'?-3.6:c.t==='truck'?-2.6:-1.38,bxx=vt.wid*.84;
+   A.skidV=Math.abs(v)>4?clamp(sk*1.6,0,1):0;for(const e of[-1,1]){const x=c.x+s*bz+k*bxx*e,z=c.z+k*bz-s*bxx*e;fxp.skid('p'+e,x,gy,z,go==='sand'?.2:go==='grass'?.26:sv>1?sk:0);
+    if(go==='sand'||go==='grass'){if(rand()<dt*(vt.two?28:55)*Math.min(1,sv/9))fxp[go](x,gy,z,s*v,k*v,clamp(sv/15,.5,1))}   // sand or grass flies up behind the wheels
+    else if(go==='sea'){const f=vt.len*.55,w=vt.wid;if(rand()<dt*62*Math.min(1,sv/6))fxp.spray(c.x+s*f+k*w*e,c.z+k*f-s*w*e,k*e,-s*e,s*v,k*v,clamp(sv/11,.55,1.1)*(vt.two?.6:1));if(rand()<dt*28)fxp.foam(x,z)}   // a bow wave on both sides, foam behind
+    if(sk>.14&&Math.abs(v)>4&&rand()<dt*40)fxp.smoke(x,gy,z,Math.min(1,sk*2));}
+   if(gnd==='sea'&&c.was_!=='sea'&&sv>5){fxp.splash(c.x+s*vt.len,c.z+k*vt.len,clamp(sv/22,.4,1.3));sfx.splash(clamp(sv/24,.35,1));shake=Math.max(shake,.15)}c.was_=gnd;c.rough=sky?0:F.bump*clamp(sv/12,0,1)
    if(nos)for(const e of[-.5,.5])fxp.nitro(c.x+s*-(vt.len+.12)+k*e*vt.wid,gy+.3,c.z+k*-(vt.len+.12)-s*e*vt.wid,-s*4+s*v*.9,-k*4+k*v*.9)}
-  let bump=hitAt(c.x,c.z,vt.r,P.alt),other=null;const into=VS.ram(c,v,ox,oz);if(into!==null){v=into;bump=false}
-  else if(!bump&&!sky)for(const o of cars)if(o!==c&&!o.fly&&(o.x-c.x)**2+(o.z-c.z)**2<((vt.r+VT[o.t].r)*1.1)**2){bump=true;other=o;break}
-  const imp=Math.abs(v);
-  if(bump&&imp>10)EX.crash();
-  if(bump&&vt.two&&imp>11){c.x=ox;c.z=oz;c.v=0;sfx.crash(.8);shake=.5;exitCar();hurtPlayer(15);banner('OUCH!');toast('You came off the '+NAMES[c.t]+'!');return}   // on a bike, a hard crash throws YOU off
-  if(bump&&other&&imp>(vt.heavy?8:12)&&other.kind!=='wreck'&&(VT[other.t].r<=vt.r*1.2)){launch(other,c,imp);v*=.6;c.hp-=imp*.3*tn.hurt}   // a hard hit sends the other car flying; you plough on
-  else if(bump){c.x=ox;c.z=oz;
-   if(imp>6&&!(c.bangT>clock)){c.bangT=clock+.6;c.hp-=imp*.7*tn.hurt;fxp.sparks(c.x+Math.sin(c.h)*vt.len,.6,c.z+Math.cos(c.h)*vt.len,16);sfx.crash(Math.min(1,imp/35));shake=Math.min(.6,imp/50);if(other&&other.kind==='police')addWanted(1);if(other&&other.van){other.hp-=imp*2.4;if(other.hp<=0)wreck(other)}}   // two or three good hits crack the money van open; one crash per bump, not one every frame
-   if(other){const dx=other.x-c.x,dz=other.z-c.z,L=Math.hypot(dx,dz)||1;if(!hit(other.x+dx/L*.15,other.z+dz/L*.15,1.6,true)){other.x+=dx/L*.15;other.z+=dz/L*.15}if(other.kind==='traffic')other.v*=.5}   // nudge apart so you never lock together
-   v*=-.25}
+  // touching things (play/collide.ts): brushing past slides you along, only a real hit in the middle stops you
+  const dir=v<0?-1:1,sp0=Math.abs(v),fs=Math.sin(c.h),fk=Math.cos(c.h);let crash=0,other=null,touch=false;c.ghostT=(c.ghostT||0)-dt;
+  const wl=outOfWalls(c,vt,solids,sky?P.alt:0);
+  if(wl){touch=true;const mx=Math.sin(mh)*dir,mz=Math.cos(mh)*dir,into=-(mx*wl.nx+mz*wl.nz),fresh=!((c.wallT||-9)>clock-.25);c.wallT=clock;
+   if(into>.72){crash=sp0*into;v*=crash>6?-.2:-.05}
+   else if(into>0){if(fresh){v*=1-into*.3;if(sp0*into>3){fxp.sparks(c.x-wl.nx*vt.wid,.6,c.z-wl.nz*vt.wid,7);sfx.crash(.18)}}v-=v*Math.min(1,into*1.4*dt);
+    c.h+=ang2(Math.atan2(mx+wl.nx*into,mz+wl.nz*into),Math.atan2(mx,mz))*Math.min(1,dt*6)}}   // the wall turns you along itself
+  if(!sky&&c.ghostT<=0){const t=touchPosts(c,vt,nearPosts(c.x,c.z),dir);
+   if(t){touch=true;const st=Math.sign(t.side)*Math.min(Math.abs(t.side),dt*(t.head?2.6:7));
+    if(t.head){c.x+=fs*t.back;c.z+=fk*t.back;if(sp0>=4){crash=Math.max(crash,sp0*.9);v*=-.2}else v*=.3}else v-=v*Math.min(1,.3*dt);
+    if(fw||sp0>.5){c.x+=fk*st;c.z-=fs*st}}   // sideways round the pole, so you never have to back out
+   let hc=null,o1=null;for(const o of cars){if(o===c||o.fly||(o.x-c.x)**2+(o.z-c.z)**2>(vt.len+VT[o.t].len+1)**2)continue;const q=touchCar(c,vt,o,VT[o.t],dir);if(q&&(!hc||q.head&&!hc.head)){hc=q;o1=o}}
+   if(hc){touch=true;const T=VT[o1.t],free=(x,z)=>!inSolid(x,z,T.wid),imp=Math.max(sp0*.75,sp0-dir*(o1.v||0)*Math.cos(o1.h-c.h)),fresh=!((o1.touchT||-9)>clock-.4);o1.touchT=clock;
+    if(hc.head&&imp>(vt.heavy?8:12)&&o1.kind!=='wreck'&&!o1.van&&T.r<=vt.r*1.2&&!vt.two){if(imp>10)EX.crash();launch(o1,c,imp);v*=.7;c.hp-=imp*.3*tn.hurt}   // a hard hit sends the other car flying; you plough on
+    else if(hc.head){if(fresh){crash=Math.max(crash,imp);other=o1;v*=.45}else v-=v*Math.min(1,dt*5);const x=o1.x+hc.nx*hc.pen,z=o1.z+hc.nz*hc.pen;
+     if(!vt.two&&free(x,z)){o1.x=x;o1.z=z}else{c.x-=hc.nx*hc.pen;c.z-=hc.nz*hc.pen;if(sp0<4)v*=.3}if(o1.kind==='traffic')o1.v*=.5}   // you shove it along
+    else{const st=Math.min(hc.pen,dt*8)*.5,x=o1.x+hc.nx*st,z=o1.z+hc.nz*st;if(free(x,z)){o1.x=x;o1.z=z}c.x-=hc.nx*st;c.z-=hc.nz*st;v-=v*Math.min(1,.4*dt);if(fresh&&sp0>12){sfx.crash(.16);fxp.sparks(c.x+hc.nx*vt.wid,.6,c.z+hc.nz*vt.wid,6)}}}}   // side by side: you slide past each other
+  {const into=VS.ram(c,v,ox,oz);if(into!==null){v=into;crash=0}}
+  // pushing the pedal and going nowhere? For a moment poles and cars let you through
+  if(!c.anc||!fw||Math.hypot(c.x-c.anc[0],c.z-c.anc[1])>1.6)c.anc=[c.x,c.z,clock,0];else{if(touch)c.anc[3]+=dt;if(clock-c.anc[2]>.9&&c.anc[3]>.2){c.anc=null;c.ghostT=1.5}}
+  if(crash>10)EX.crash();
+  if(vt.two&&crash>14){c.x=ox;c.z=oz;c.v=0;sfx.crash(.8);shake=.5;exitCar();hurtPlayer(15);banner('OUCH!');toast('You came off the '+NAMES[c.t]+'!');return}   // on a bike, a hard crash throws YOU off
+  if(crash>6&&!(c.bangT>clock)){c.bangT=clock+.6;c.hp-=crash*.55*tn.hurt;fxp.sparks(c.x+fs*vt.len*dir,.6,c.z+fk*vt.len*dir,16);if(crash>14)fxp.debris(c.x+fs*vt.len*dir,.6,c.z+fk*vt.len*dir,0,0,10);sfx.crash(Math.min(1,crash/35));shake=Math.min(.5,crash/55);
+   if(other&&other.kind==='police')addWanted(1);if(other&&other.van){other.hp-=crash*2.4;if(other.hp<=0)wreck(other)}}   // two or three good hits crack the money van open; one crash per bump, not one every frame
   c.v=v;
   if(vt.two){const lean=-tr*.32*clamp(Math.abs(v)/10,0,1);seatRider(P.m,c,lean);ridePose(P.m,(P.m.userData.ph+=v*dt*1.1),vt.pedal);c.m.rotation.z=lean*.8}
   if(!sky&&Math.abs(v)>(vt.pedal?9:5))for(const p of peds)if(p.st!=='down'&&p.st!=='in'&&(p.x-c.x)**2+(p.z-c.z)**2<(vt.r+.6)**2){if(p.kid){const d=Math.hypot(p.x-c.x,p.z-c.z)||1,k=(vt.r+.7)/d,nx=c.x+(p.x-c.x)*k,nz=c.z+(p.z-c.z)*k;if(!hit(nx,nz,.3)){p.x=nx;p.z=nz}scare(p,c.x,c.z);continue}p.st='down';p.timer=12;p.m.rotation.x=-Math.PI/2;p.m.position.y=(onWalk(p.x,p.z)?.3:0)+.12;addWanted(1)}
@@ -1353,18 +1400,18 @@ function update(dt){
    if(!c.dropped&&d<24&&!P.inside&&officers.length<Math.min(6,wanted*2)){c.dropped=true;c.stay=3;c.v=0;for(const s of[1,-1]){const f=makeOfficer(c.x+Math.cos(c.h)*1.8*s,c.z-Math.sin(c.h)*1.8*s);if(s>0)say(f.m,pick(['Freeze!','Hands up!','Police! Drop it!']))}}
    if(!c.direct&&c.cool<=0&&d<28)c.direct=true;
    if(c.direct){c.h=turn(c.h,Math.atan2(pp.x-c.x,pp.z-c.z),Math.min(1,dt*4));c.v+=(sp-c.v)*Math.min(1,dt*2);const nx=c.x+Math.sin(c.h)*c.v*dt,nz=c.z+Math.cos(c.h)*c.v*dt;
-    if(hit(nx,nz,1.6)||d>40){c.direct=false;c.cool=2;c.v*=.3;c.ni=clamp(Math.round(c.x/C),0,N);c.nj=clamp(Math.round(c.z/C),0,N)}else{c.x=nx;c.z=nz}}
+    if(hit(nx,nz,1.6)||nx>SHORE||d>40){c.direct=false;c.cool=2;c.v*=.3;c.ni=clamp(Math.round(c.x/C),0,N);c.nj=clamp(Math.round(c.z/C),0,N)}else{c.x=nx;c.z=nz}}
    else road(c,dt,sp,true);
    for(const o of cars)if(o!==c&&o.kind==='police'){const dx=c.x-o.x,dz=c.z-o.z,q=Math.hypot(dx,dz);if(q>.01&&q<4.2){const m=(4.2-q)*.5,nx=c.x+dx/q*m,nz=c.z+dz/q*m;if(!hit(nx,nz,1.2)){c.x=nx;c.z=nz}}}   // police cars don't drive through each other
    if(Math.hypot(pp.x-c.x,pp.z-c.z)<(P.mode==='car'?3.6:2.6)){c.x=ox;c.z=oz;c.v*=.3;if(P.mode==='car')P.car.v*=.85}
    c.lights.forEach((l,k)=>l.visible=((clock*7|0)+k)%2===0)}
-  {const gy=onWalk(c.x,c.z)?.3:0;c.gy=c.gy===undefined?gy:c.gy+(gy-c.gy)*Math.min(1,dt*13);   // the springs smooth out the kerb
+  {const wet=c.x>SHORE?seaDepth(c.x):0,gy=vehY(c.x,c.z)+(wet?Math.sin(clock*1.7+c.z)*.07*wet:0);c.gy=c.gy===undefined?gy:c.gy+(gy-c.gy)*Math.min(1,dt*13);   // the springs smooth out the kerb
    if(!(c===P.car&&c.air)){c.m.position.set(c.x,c.gy+(c.rx?1.6:0)+(c.py||0),c.z);c.m.rotation.y=c.h}
    const far2=(c.x-pp.x)**2+(c.z-pp.z)**2;c.m.visible=far2<48400;
    if(c.kind!=='wreck'&&!c.fly&&far2<10000){const pv=c._v??c.v,ph=c._h??c.h,dv=(c.v-pv)/Math.max(dt,.004),dh=Math.atan2(Math.sin(c.h-ph),Math.cos(c.h-ph))/Math.max(dt,.004),k=Math.min(1,dt*6),wh=c.m.userData.wheels;c._v=c.v;c._h=c.h;
     // the body leans back when speeding up, dives when braking and rolls in corners; wheels turn and steer
     c.pt+=(clamp(-dv*.0022,-.04,.045)-(c.onRamp?.245:0)-c.pt)*k;c.rl+=(clamp(dh*c.v*.0021,-.05,.05)-c.rl)*k;
-    if(!VT[c.t].two&&!(c===P.car&&c.air)){c.m.rotation.x=c.pt+(c.toss?c.toss.rx:0);c.m.rotation.z=c.rl+(c.toss?c.toss.rz:0)}
+    if(!VT[c.t].two&&!(c===P.car&&c.air)){const q=c===P.car&&c.rough||0;c.m.rotation.x=c.pt+(c.toss?c.toss.rx:0)+q*.016*Math.sin(clock*13)+(wet?Math.sin(clock*1.3)*.03*wet:0);c.m.rotation.z=c.rl+(c.toss?c.toss.rz:0)+q*.018*Math.sin(clock*9.3+1)+(wet?Math.sin(clock*1.1+2)*.035*wet:0)}   // rocking over sand and grass, bobbing in the water
     if(wh){wh.spin=(wh.spin+c.v*dt/.35)%6.2832;const st=c===P.car?tr*.5*(1-clamp(Math.abs(c.v)/70,0,.7))-c.slip*.8:clamp(dh*.35,-.5,.5);wh.steer+=(st-wh.steer)*Math.min(1,dt*9)}
     const tl=c.m.userData.tail;if(tl){const b=c===P.car?c.braking:dv<-5||c.v<.4&&c.kind!=='parked';tl.material=b&&c.kind!=='parked'?brakeM:tailM}}}
   if(c.rider&&c.rider.visible){seatRider(c.rider,c,0);if(VT[c.t].pedal)ridePose(c.rider,clock*c.v*1.1,true)}}
@@ -1436,7 +1483,8 @@ function cullTick(){if(!cullL){cullL=[];scene.traverse(o=>{if(o.isInstancedMesh&
  for(const{o,all,n}of cullL){const a=o.instanceMatrix.array;let k=0;for(let i=0;i<n;i++){const j=i*16,dx=all[j+12]-cx,dz=all[j+14]-cz,f=dx*fx+dz*fz,d2=dx*dx+dz*dz;
    if(d2<4900||(f>0&&d2<160000&&Math.abs(dx*fz-dz*fx)<f*w+7)){for(let q=0;q<16;q++)a[k*16+q]=all[j+q];k++}}
   o.count=k;o.visible=k>0;o.instanceMatrix.needsUpdate=true}}
-function view(dt){const n=.5-.5*Math.cos(dayT*Math.PI*2);
+const camN={on:false,p:new THREE.Vector3(),f:60};   // where the normal camera is while the film shot is on
+function view(dt,gd=dt){if(camN.on){camera.position.copy(camN.p);camera.fov=camN.f}const n=.5-.5*Math.cos(dayT*Math.PI*2);
  skyTick(n,dt);
  const glow=clamp((n-.35)*2,0,1);glowM.forEach(m=>m.emissiveIntensity=glow);if(lampGlow)lampGlow.material.opacity=glow*.4;lampM.emissiveIntensity=.35+glow*4.5;tailM.emissiveIntensity=.5+glow*1.2;
  const ph=clock%20,zGo=ph<10;for(const[ax,go]of[['z',zGo],['x',!zGo]]){const t=ph%10,s=go?(t<8?2:1):0;TL[ax].forEach((m,k)=>m.emissiveIntensity=k===s?4:.08)}   // traffic lights take turns
@@ -1453,13 +1501,14 @@ function view(dt){const n=.5-.5*Math.cos(dayT*Math.PI*2);
  camT.set(t.x-Math.sin(yw)*R*Math.cos(el),by+1+R*Math.sin(el),t.z-Math.cos(yw)*R*Math.cos(el));
  if(P.inside){const q=room();camT.x=clamp(camT.x,q.x-9.4,q.x+9.4);camT.z=clamp(camT.z,q.z-6.5,q.z+6.5);camT.y=Math.min(camT.y,P.inside.home?3.1:4.1)}
  else if(P.roof&&P.mode==='foot'||P.alt>3){}   // keep the camera inside the room
- else for(let k=1;k<=12;k++){const f=k/12;if(hit(t.x+(camT.x-t.x)*f,t.z+(camT.z-t.z)*f,.3,true)){const b=Math.max(.15,(k-1)/12);camT.x=t.x+(camT.x-t.x)*b;camT.z=t.z+(camT.z-t.z)*b;break}}   // never put the camera inside a building
+ else for(let k=1;k<=12;k++){const f=k/12;if(inSolid(t.x+(camT.x-t.x)*f,t.z+(camT.z-t.z)*f,.3)){const b=Math.max(.15,(k-1)/12);camT.x=t.x+(camT.x-t.x)*b;camT.z=t.z+(camT.z-t.z)*b;break}}   // never put the camera inside a building
  if(snap){camera.position.copy(camT);snap=false}else camera.position.lerp(camT,1-Math.exp(-dt*5));
  if(shake>0){camera.position.x+=rnd(-1,1)*shake;camera.position.y+=rnd(-1,1)*shake;shake=Math.max(0,shake-dt*1.5)}
  look.set(t.x+Math.sin(yw)*3,by+(car?1.6:1.2)+Math.max(0,camPitch)*7,t.z+Math.cos(yw)*3);camera.lookAt(look);
- {const v=car?Math.abs(P.car.v):0,nb=car&&P.car.nosOn;camera.fov+=(60+v*.34+(nb?9:0)-camera.fov)*Math.min(1,dt*4);PS.speed+=((car&&!P.car.air?clamp((v-20)/26,0,1)+(nb?.6:0):0)-PS.speed)*Math.min(1,dt*4)}camera.updateProjectionMatrix();
+ {const v=car?Math.abs(P.car.v):0,nb=car&&P.car.nosOn;camera.fov+=(60+v*.34+(nb?9:0)-camera.fov)*Math.min(1,dt*4);PS.speed+=((car&&!P.car.air?clamp((v-20)/26,0,1)+(nb?.6:0):0)-PS.speed)*Math.min(1,dt*4)}
+ if(camN.on=CINE.on){camN.p.copy(camera.position);camN.f=camera.fov;CINE.aim(camera,state==='play'?dt:0);camera.position.y+=shake*rnd(-.3,.3);PS.speed=0}camera.updateProjectionMatrix();
  mPick.rotation.y+=dt;mDrop.rotation.y+=dt;lifeTick(dt);cullTick();sky.position.copy(camera.position);wheelsTick(scene,camera.position);
- fxp.tick(dt,camera,renderer.domElement.height,clamp(.12+sun.intensity*.34,.1,1),rain,!!P.inside)}
+ fxp.tick(gd,camera,renderer.domElement.height,clamp(.12+sun.intensity*.34,.1,1),rain,!!P.inside)}
 const mapC=$('map'),mx=mapC.getContext('2d'),MS=W+110,ms=360/MS,base=document.createElement('canvas');base.width=base.height=360;
 const X=x=>(W+90-x)*ms,Y=z=>(W+55-z)*ms;
 {const g=base.getContext('2d');g.fillStyle='#86c47a';g.fillRect(0,0,360,360);g.fillStyle='#1fb5a8';g.fillRect(0,0,X(W+70),360);g.fillStyle='#f3d29b';g.fillRect(X(W+70),0,X(W+R/2)-X(W+70),360);
@@ -1496,7 +1545,7 @@ function hud(){bubDraw();dailyHud();gunHud();progressHud();netHud();txt('cash','
  for(const b of bucks)dot(b.x,b.z,3.5,'#2f9e44');for(const g of gunPicks)if(g.m.visible)dot(g.x,g.z,4,'#2a2522');for(const k of kits)if(k.m.visible)dot(k.x,k.z,4,'#ff4f5e');
  for(const f of officers)if(f.st!=='down')dot(f.x,f.z,3.5,'#2266ff');netDots();EX.dots(dot);if(!P.inside)VS.dots(dot);
  for(const c of cars)if(c.kind==='police')dot(c.x,c.z,6,(clock*6|0)%2?'#ff2244':'#2266ff');
- mx.save();mx.translate(X(pp.x),Y(pp.z));mx.rotate(-pp.h);mx.fillStyle='#ff6b5b';mx.strokeStyle='#fff';mx.lineWidth=3;mx.beginPath();mx.moveTo(0,-13);mx.lineTo(9,10);mx.lineTo(0,5);mx.lineTo(-9,10);mx.closePath();mx.stroke();mx.fill();mx.restore()}
+ mx.save();mx.translate(clamp(X(pp.x),14,346),clamp(Y(pp.z),14,346));mx.rotate(-pp.h);mx.fillStyle='#ff6b5b';mx.strokeStyle='#fff';mx.lineWidth=3;mx.beginPath();mx.moveTo(0,-13);mx.lineTo(9,10);mx.lineTo(0,5);mx.lineTo(-9,10);mx.closePath();mx.stroke();mx.fill();mx.restore()}
 
 // ---------- looking around with the mouse or a finger ----------
 let camYaw=0,camPitch=0,lookT=-9;
@@ -1543,8 +1592,8 @@ function peerGun(o,s){const m=typeof s==='string'&&/^(pistol|smg|shotgun)\.(\d{1
 function dropPeer(id){const o=others.get(id);if(!o)return;scene.remove(o.m);if(o.veh)scene.remove(o.veh);o.tag.remove();others.delete(id)}
 function netTick(dt){botsTick(dt);voiceTick(dt);
  for(const o of others.values()){const k=Math.min(1,dt*10),ox=o.x,oz=o.z;o.x+=(o.tx-o.x)*k;o.z+=(o.tz-o.z)*k;o.h=turn(o.h,o.th,k);const sp=Math.hypot(o.x-ox,o.z-oz)/Math.max(dt,1e-3);o.sp=(o.sp||0)+(Math.min(sp,60)-(o.sp||0))*Math.min(1,dt*4);
-  const two=o.veh&&VT[o.vt].two;o.m.visible=!o.ghost&&(o.mode==='foot'||!!two);if(o.veh){o.veh.visible=!o.ghost;o.veh.position.set(o.x,o.y>.5?o.y:onWalk(o.x,o.z)?.3:0,o.z);o.veh.rotation.y=o.h}
-  if(o.mode==='foot'){const r=animate(o.m,Math.min(sp,12),dt);o.m.position.set(o.x,(o.y||0)+(o.y?0:onWalk(o.x,o.z)?.3:0),o.z);o.m.rotation.set(r*.2,o.h,0)}
+  const two=o.veh&&VT[o.vt].two;o.m.visible=!o.ghost&&(o.mode==='foot'||!!two);if(o.veh){o.veh.visible=!o.ghost;o.veh.position.set(o.x,o.y>.5?o.y:vehY(o.x,o.z),o.z);o.veh.rotation.y=o.h}
+  if(o.mode==='foot'){const r=animate(o.m,Math.min(sp,12),dt);o.m.position.set(o.x,(o.y||0)+(o.y?0:footY(o.x,o.z)),o.z);o.m.rotation.set(r*.2,o.h,0)}
   else if(two){seatRider(o.m,{x:o.x,z:o.z,h:o.h,t:o.vt},0);ridePose(o.m,clock*sp*1.1,VT[o.vt].pedal)}}
  if(!net||((netT-=dt)>0&&!VS.urgent&&!EX.urgent))return;netT=net.every||.1;const c=P.car;
  net.presence({x:+P.x.toFixed(2),z:+P.z.toFixed(2),h:+(P.mode==='car'?c.h:P.h).toFixed(3),y:+(P.roof||P.climb?P.y:P.alt||0).toFixed(2),...VS.data(),...(voice&&voice.supported?{vc:1,mic:voice.on?1:0}:{}),...EX.data(),...(P.gun&&P.mode==='foot'&&!P.inside?{gn:`${P.gun}.${P.shots||0}.${P.m.userData.aim?1:0}`}:{}),...(P.mode==='car'?{x:+c.x.toFixed(2),z:+c.z.toFixed(2),t:c.t,c:c.col||0xffffff}:{}),
@@ -1601,13 +1650,14 @@ function botsTick(dt){if(!botsOn||state!=='play'){return}if(!bots.length)botsSpa
   if(b.fresh){const o=others.get(b.id);if(o){o.x=o.tx;o.z=o.tz}b.fresh=false}}}
 
 // while developing (npm run dev) the game's state can be looked at from the browser console as window.__g
-if(import.meta.env.DEV)window.__g={pedMesh,swing,animate,camera,ladders,COINS,act,ramps,get voice(){return voice},get wanted(){return wanted},get copsOn(){return copsOn},addWanted,heat,job,startMission,setLevel(l,m){level=l;mno=m},VS,solids,floorAt,netTick,get P(){return P},others,bots,get net(){return net},get netState(){return netState},get state(){return state},get cash(){return cash},I,STOCK,LEVELS,sfx,A,buy,openShop,get cur(){return cur},doors,enter,EX,cars,peds,PS,renderer,scene,camera,keys,U,makeCar,useCar,view,draw,set day(v){dayT=v},set rain(v){rain=rainTo=v;U.wet.value=v;wxT=999},set wanted(v){wanted=v},set cash(v){cash=v},set autoQ(v){autoQ=v},get toast(){return toastEl.textContent},update,hud,look(y,p){camYaw=y;camPitch=p;lookT=clock+99}};
+if(import.meta.env.DEV)window.__g={pedMesh,swing,animate,camera,ladders,COINS,act,ramps,get voice(){return voice},get wanted(){return wanted},get copsOn(){return copsOn},addWanted,heat,job,startMission,setLevel(l,m){level=l;mno=m},VS,floorAt,netTick,get P(){return P},others,bots,get net(){return net},get netState(){return netState},get state(){return state},get cash(){return cash},I,STOCK,LEVELS,sfx,A,buy,openShop,get cur(){return cur},doors,enter,EX,CINE,launch,solids,postG,hit,fxp,ppos,cars,peds,PS,renderer,scene,camera,keys,U,makeCar,useCar,view,draw,set day(v){dayT=v},set rain(v){rain=rainTo=v;U.wet.value=v;wxT=999},set wanted(v){wanted=v},set cash(v){cash=v},set autoQ(v){autoQ=v},get toast(){return toastEl.textContent},update,hud,look(y,p){camYaw=y;camPitch=p;lookT=clock+99}};
 // ---------- loop & input ----------
 const setQ=()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,[1,1.25,1.75][PS.quality]));resize()};
 let last=performance.now();
-function frame(now){autoQuality(Math.min(.5,(now-last)/1000));const dt=Math.min(.05,(now-last)/1000);last=now;if(state==='play'){update(dt);audioTick()}else if(A.loops)A.loops(0,0,0);view(state==='title'?dt*.2:dt);hud();draw();requestAnimationFrame(frame)}
+function frame(now){autoQuality(Math.min(.5,(now-last)/1000));const dt=Math.min(.05,(now-last)/1000);last=now;const gd=state==='play'?dt*CINE.scale(dt):dt;if(state==='play'){update(gd);audioTick()}else if(A.loops)A.loops(0,0,0);if(state==='title')view(dt*.2);else view(dt,gd);hud();draw();requestAnimationFrame(frame)}
 const setPause=p=>{if(state==='title')return;if(p){trophies();save()}state=p?'pause':'play';$('pause').hidden=!p;if(A.ctx)p?A.ctx.suspend():A.ctx.resume()};
 addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.repeat)return;
+ if(CINE.on&&state==='play'&&['Space','Enter','KeyE'].includes(e.code)){CINE.end();return}   // skip the slow motion
  if(e.code==='Tab'){e.preventDefault();if(state==='phone')EX.closePhone();else EX.openPhone();return}
  if(state==='phone'){if(e.code==='Escape')EX.closePhone();return}
  if(state==='shop'){const n=+e.key;if(n>=1&&n<=cur.length)buy(n-1);if(e.code==='KeyE'||e.code==='Escape')closeShop();return}
