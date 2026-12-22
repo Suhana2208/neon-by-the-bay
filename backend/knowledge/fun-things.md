@@ -68,4 +68,7 @@ A flying car never comes down on a roof or in an alley: it glides to the nearest
 - Music off: press the 🎵 button or N to switch the background music off. Engines, crashes, horns and voices keep playing, and the game remembers your choice. M mutes every sound.
 - Every vehicle sounds different: a bus or truck is deep and hisses its air brakes when it stops, a sports car is sharp and crackles when it changes gear, and the horn (H) is different too.
 - Hold a mouse button and drag to look around.
+- The town is busier and more like a real place: grandmas walk slowly with a walking stick, older men are bald with a few white hairs, children walk beside their mum or dad (girls in skirts, boys in shorts, some with a school bag), and people walk in their own way: on the phone, with a bag, or with their hands in their pockets.
+- Trucks, buses, bicycles and motorbikes look real now: rounded cabs and mirrors, big bus windows and glass doors, spoked bicycle wheels that turn, and a motorbike engine with fins.
+- The roads look worn: tyre tracks, filled cracks, patches, a concrete gutter with drains by the kerb, and painted lines that have worn thin.
 

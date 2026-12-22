@@ -26,33 +26,69 @@ vec3 nbLamp(vec3 w){if(uNight<.02||w.x<-8.||w.x>440.||w.z<-8.||w.z>440.)return v
 /** Gives a material the world position (vWp) and world direction (vWn) of every pixel. */
 function world(sh: any, extra = ''): void {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp,vWn;')
-    .replace('#include <fog_vertex>', '#include <fog_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;vWn=normalize(mat3(modelMatrix)*objectNormal);');
+    .replace('#include <fog_vertex>', `#include <fog_vertex>
+#ifdef USE_INSTANCING
+vWp=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;vWn=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*objectNormal);
+#else
+vWp=(modelMatrix*vec4(transformed,1.)).xyz;vWn=normalize(mat3(modelMatrix)*objectNormal);
+#endif`);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp,vWn;uniform float uWet,uNight,uDay,uTime;${NOISE}${LAMPS}${extra}`);
   Object.assign(sh.uniforms, { uWet: U.wet, uNight: U.night, uDay: U.day, uTime: U.time });
 }
 
-/** Asphalt that has been driven on: darker, smoother tyre tracks in every lane, a few cracks and patched squares, fine grit. */
+/** Where a pixel is on the streets: ac = metres from the middle of the road (signed), al = metres along it,
+ *  sd = which road it is. In a crossroads (or off the road) ac is 99. Roads are 14 m wide, every 54 m. */
+const STREET = `vec2 q=mod(vWp.xz+27.,54.)-27.;float onX=step(abs(q.x),7.),onZ=step(abs(q.y),7.),rX=onX*(1.-onZ),rZ=onZ*(1.-onX);
+  float ac=rX>.5?q.x:rZ>.5?q.y:99.,al=rX>.5?vWp.z:vWp.x,across=abs(ac),sd=rX>.5?floor((vWp.x+27.)/54.):floor((vWp.z+27.)/54.);
+  float tr=exp(-pow(abs(across-2.6)*2.6,2.))+exp(-pow(abs(across-4.3)*2.6,2.));`;
+/**
+ * Asphalt that has been driven on, worked out for every spot so nothing repeats: darker, smoother tyre tracks in every lane
+ * with an oily strip between them, shiny black "tar snakes" where cracks were filled, a few patched squares and areas of
+ * fine cracks, dust by the kerb, small stones up close, and a concrete gutter along the kerb with joints and drain gratings.
+ */
 const ROAD = `
- {vec2 q=mod(vWp.xz+27.,54.)-27.;float onX=step(abs(q.x),6.6),onZ=step(abs(q.y),6.6),across=onX*(1.-onZ)>.5?abs(q.x):onZ*(1.-onX)>.5?abs(q.y):99.;
-  float tr=exp(-pow(abs(across-2.55)*2.6,2.))+exp(-pow(abs(across-4.25)*2.6,2.));tr*=.75+.5*nbN(vWp.xz*.08);
-  float ck=(1.-smoothstep(0.,.035,abs(nbN(vWp.xz*.35)-.5)))*smoothstep(.55,.75,nbN(vWp.xz*.05+7.));
-  vec2 pc=floor(vWp.xz/3.3);float pt=step(.93,nbH(pc))*step(.35,nbN(vWp.xz*.03));
-  float gr=nbH(floor(vWp.xz*38.));
-  diffuseColor.rgb*=(1.-tr*.16)*(1.-ck*.45)*(1.+pt*(-.22))*(.94+gr*.12);nbR=.7-tr*.22+ck*.1;}`;
-/** Roads and pavements: big soft stains so the texture never looks like repeating tiles; rain darkens them and fills puddles. */
-export function groundLook<T extends THREE.MeshStandardMaterial>(m: T, stain = 0.35, road = false): T {
+ {${STREET}
+  vec3 base=diffuseColor.rgb,col=base;float gr=nbH(floor(vWp.xz*38.));col*=.94+gr*.12;nbR=.7;
+  float fd=1.-smoothstep(10.,45.,distance(vWp,cameraPosition));
+  if(fd>0.)col*=1.+step(.9,nbH(floor(vWp.xz*85.)))*fd*.4;                                     // small pale stones, only up close
+  if(across<7.05){                                                                              // (the rest only on the roads, not in the crossroads)
+   tr*=.75+.5*nbN(vWp.xz*.08);
+   float oil=exp(-pow((across-3.45)*2.4,2.))*smoothstep(.35,.8,nbN(vec2(al*.35,across*2.)+sd*7.));
+   float ck=(1.-smoothstep(0.,.03,abs(nbN(vWp.xz*.35)-.5)))*smoothstep(.6,.78,nbN(vWp.xz*.05+7.));
+   vec2 pc=floor(vWp.xz/3.3),pf=abs(fract(vWp.xz/3.3)-.5);float pt=step(.93,nbH(pc))*step(.35,nbN(vWp.xz*.03))*step(across,6.3);
+   float pe=pt*smoothstep(.465,.485,max(pf.x,pf.y));
+   col*=(1.-tr*.14)*(1.-oil*.16)*(1.-ck*.4)*(1.-pt*.13)*(1.-pe*.45)*(1.+smoothstep(5.4,6.5,across)*.1*nbN(vWp.xz*.7));
+   float cl=floor(al/6.),h=nbH(vec2(cl,sd+3.)),ts=0.;
+   if(h>.5){float a0=(cl+.2+.6*nbH(vec2(cl+.5,sd)))*6.,lo=-7.+nbH(vec2(sd,cl))*7.,hi=lo+5.+nbH(vec2(cl,sd*1.7))*9.;
+    float wob=(nbN(vec2(ac*.8,cl*3.1))-.5)*1.1+(nbN(vec2(ac*5.,cl))-.5)*.12;
+    ts=(1.-smoothstep(.03,.06,abs(al-a0-wob)))*smoothstep(lo,lo+.3,ac)*(1.-smoothstep(hi-.3,hi,ac));}
+   if(across<.6)ts=max(ts,(1.-smoothstep(.025,.05,abs(across-.32-(nbN(vec2(al*.6,sd))-.5)*.2)))*smoothstep(.45,.6,nbN(vec2(al*.04,sd*3.))));
+   col=mix(col,base*.28,ts*.9);nbR=.7-tr*.2-oil*.14+ck*.1-ts*.38;
+   if(across>6.6){float s=abs(mod(al+27.,54.)-27.);
+    float jt=1.-smoothstep(.006,.014,abs(fract(al*.5+.5)-.5)*2.),wl=exp(-pow((across-6.86)*14.,2.))*smoothstep(.3,.7,nbN(vec2(al*.3,sd)));
+    col=base*vec3(2.5,2.45,2.3)*(.88+.24*nbN(vWp.xz*2.5))*(1.-jt*.55)*(1.-wl*.3)*(.94+gr*.12);nbR=.82;
+    if(across>6.66&&across<6.96&&((s>12.&&s<12.9)||(s>26.5&&s<27.4))){col=base*mix(.12,1.1,step(.45,fract(al*14.)));nbR=.42;}}}
+  diffuseColor.rgb=col;}`;
+/** Painted lines wear off: patchy, and most where tyres run over them (the asphalt shows through). */
+const PAINT = `
+ {${STREET}
+  float w=nbN(vWp.xz*9.)*.45+nbN(vWp.xz*31.)*.3+nbN(vWp.xz*2.2)*.25;
+  diffuseColor.a*=1.-smoothstep(.64,.78,w+tr*.2)*.8;nbR=.6;}`;
+/** Roads and pavements: big soft stains so the texture never looks like repeating tiles; rain darkens them and fills puddles.
+ *  road: the asphalt itself; paint: lines painted on it (the material must be transparent, so worn spots show the road). */
+export function groundLook<T extends THREE.MeshStandardMaterial>(m: T, stain = 0.35, road = false, paint = false): T {
   m.onBeforeCompile = (sh) => {
     world(sh);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
  float nbA=nbN(vWp.xz*.045)*.6+nbN(vWp.xz*.19)*.4,nbB=nbN(vWp.xz*1.3);diffuseColor.rgb*=1.+(nbA-.5)*${stain.toFixed(2)}+(nbB-.5)*${(stain * 0.35).toFixed(2)};
- float nbR=.7;${road ? ROAD : ''}
+ float nbR=.7;${road ? ROAD : ''}${paint ? PAINT : ''}
  float nbP=smoothstep(.42,.62,nbN(vWp.xz*.16)*.7+nbN(vWp.xz*.5)*.3)*uWet;diffuseColor.rgb*=1.-uWet*.42-nbP*.2;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor*nbR/.7,mix(.42,.06,nbP),uWet);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=normalize(mix(normal,geometryNormal,nbP*.92));')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*nbLamp(vWp);');
   };
-  m.customProgramCacheKey = () => 'ground' + stain + road;
+  m.customProgramCacheKey = () => 'ground' + stain + road + paint;
   return m;
 }
 

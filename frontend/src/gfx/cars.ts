@@ -292,6 +292,8 @@ export function wheelsTick(scene: THREE.Scene, eye: THREE.Vector3): void {
     if (!g.visible || g.position.distanceToSquared(eye) > 48400) continue;
     g.updateMatrixWorld();
     const w = g.userData.wheels as WheelInfo;
+    const sp = g.userData.spinners as THREE.Object3D[] | undefined; // a bicycle's own spoked wheels
+    if (sp) for (const s of sp) { s.rotation.x = w.spin; s.rotation.y = s.userData.front ? w.steer : 0; }
     for (const [x, y, z, r] of w.list) {
       if (n >= MAXW) break;
       const left = x < 0;

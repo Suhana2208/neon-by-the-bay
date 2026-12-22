@@ -283,7 +283,7 @@ export function setupExtras(G) {
           banner('ARMOURED VAN'); toast('It is full of cash. Ram it or shoot it open before it gets away!'); sfx.alert(); break;
         }
       } else {
-        const p = G.peds.filter((q) => q.st === 'walk' && Math.hypot(q.x - pp.x, q.z - pp.z) < 80).sort(() => Math.random() - 0.5)[0];
+        const p = G.peds.filter((q) => q.st === 'walk' && !q.kid && q.m.userData.age !== 'elder' && Math.hypot(q.x - pp.x, q.z - pp.z) < 80).sort(() => Math.random() - 0.5)[0];
         if (!p) return;
         ev = { kind: 'thief', p, t: 45 }; p.st = 'flee'; p.timer = 60; p.fh = Math.atan2(p.x - pp.x, p.z - pp.z); G.say(p.m, 'Mine now!'); toast('Bag thief! Run them down on foot and grab them.'); sfx.alert();
       }

@@ -18,6 +18,7 @@ import { setupShopTalk } from './shop/talk';
 import { makePost } from './gfx/post';
 import { U, groundLook, roomWindows, shopWindows, clothLook, lampLit, sandLook } from './gfx/materials';
 import { carParts, styleOf, initWheels, addWheels, wheelsTick } from './gfx/cars';
+import { vehParts } from './gfx/vehicles';
 import { makeEffects } from './gfx/effects';
 import { setupExtras } from './play/extras';
 import { setupVersus } from './play/versus';
@@ -147,11 +148,10 @@ const rep=(t,x,y)=>{t.repeat.set(x,y);return t};
 const grassT=()=>tex(256,256,g=>{g.fillStyle='#5c7a40';g.fillRect(0,0,256,256);for(let k=0;k<11000;k++){g.fillStyle=pick(['#4e6d35','#6d8a4a','#435f2e','#7b9455','#5c7c40','#8d9a5c']);g.fillRect(rnd(0,256),rnd(0,256),1.4,rnd(2,5))}});
 const grassN=()=>nmap(128,128,g=>{for(let k=0;k<4000;k++){g.fillStyle=grey(rnd(60,200));g.fillRect(rnd(0,128),rnd(0,128),1,3)}},1.5);
 plane(-900,W+900,-900,W+900,-.03,new THREE.MeshStandardMaterial({map:rep(grassT(),300,300),normalMap:rep(grassN(),300,300),roughness:.95}));
-// asphalt: grey gravel speckles, darker tar patches and a few cracks, with bumps from a normal map
-const asphaltT=tex(512,512,g=>{g.fillStyle='#4a4a4b';g.fillRect(0,0,512,512);
- for(let k=0;k<28000;k++){g.fillStyle=rand()<.55?`rgba(30,30,31,${rnd(.08,.22)})`:`rgba(140,139,136,${rnd(.05,.15)})`;g.fillRect(rnd(0,512),rnd(0,512),rnd(1,2.6),rnd(1,2.6))}
- for(let k=0;k<7;k++){const x=rnd(70,440),y=rnd(70,440),r=rnd(25,70),q=g.createRadialGradient(x,y,2,x,y,r);q.addColorStop(0,`rgba(26,26,27,${rnd(.1,.25)})`);q.addColorStop(1,'rgba(26,26,27,0)');g.fillStyle=q;g.fillRect(x-r,y-r,r*2,r*2)}   // soft oil stains
- g.strokeStyle='rgba(18,18,20,.4)';g.lineWidth=.8;for(let k=0;k<5;k++){let x=rnd(0,512),y=rnd(0,512);g.beginPath();g.moveTo(x,y);for(let s=0;s<14;s++){x+=rnd(-14,14);y+=rnd(-14,14);g.lineTo(x,y)}g.stroke()}});
+// asphalt: small grey and pale stones in dark tar, with bumps from a normal map. Cracks, stains, tyre tracks and the gutter
+// are not painted here (they would repeat every 10 m): the road shader works them out for every spot (gfx/materials.ts)
+const asphaltT=tex(512,512,g=>{g.fillStyle='#48494a';g.fillRect(0,0,512,512);
+ for(let k=0;k<36000;k++){const r=rand(),s=rnd(.8,2.4);g.fillStyle=r<.5?`rgba(28,28,30,${rnd(.1,.25)})`:r<.9?`rgba(128,127,124,${rnd(.06,.16)})`:`rgba(178,175,168,${rnd(.12,.3)})`;g.fillRect(rnd(0,512),rnd(0,512),s,s*rnd(.7,1.3))}});
 const asphaltN=nmap(256,256,g=>{g.fillStyle=grey(128);g.fillRect(0,0,256,256);for(let k=0;k<9000;k++){g.fillStyle=grey(rnd(60,200));g.fillRect(rnd(0,256),rnd(0,256),1.5,1.5)}},1.2);
 const roadRep=(W+R)/10;
 plane(-R/2,W+R/2,-R/2,W+R/2,0,groundLook(new THREE.MeshStandardMaterial({map:rep(asphaltT,roadRep,roadRep),normalMap:rep(asphaltN,roadRep,roadRep),roughness:.9}),.5,true));
@@ -197,7 +197,7 @@ void main(){float x=vW.x-${SHORE.toFixed(1)};
 }`});
 const shore=plane(SHORE-14,SHORE+34,-900,W+900,.06,shoreM);shore.renderOrder=2;shore.receiveShadow=false;
 for(let k=0;k<=N;k++)for(const along of[0,1]){const t=dashTex.clone();t.needsUpdate=true;t.repeat.set(1,(W+R)/6);
- const p=new THREE.Mesh(new THREE.PlaneGeometry(.3,W+R),new THREE.MeshStandardMaterial({map:t,transparent:true,roughness:.6}));
+ const p=new THREE.Mesh(new THREE.PlaneGeometry(.3,W+R),groundLook(new THREE.MeshStandardMaterial({map:t,transparent:true,roughness:.6}),.5,false,true));
  p.rotation.set(-Math.PI/2,0,along?Math.PI/2:0);p.position.set(along?W/2:k*C,.02,along?k*C:W/2);p.receiveShadow=true;scene.add(p)}
 // white lines along the edge of the road, and stop lines before the crossings
 {const gs=[],line=(w,d,x,z)=>{const g=new THREE.PlaneGeometry(w,d);g.rotateX(-Math.PI/2);g.translate(x,.021,z);gs.push(g)};
@@ -205,7 +205,7 @@ for(let k=0;k<=N;k++)for(const along of[0,1]){const t=dashTex.clone();t.needsUpd
   line(5.8,.4,k*C-3.4,m-B/2+4.6);line(5.8,.4,k*C+3.4,m+B/2-4.6);line(.4,5.8,m-B/2+4.6,k*C+3.4);line(.4,5.8,m+B/2-4.6,k*C-3.4)}
  const nv=gs.length*4,pos=new Float32Array(nv*3),idx=[];gs.forEach((g,i)=>{pos.set(g.attributes.position.array,i*12);for(const q of g.index.array)idx.push(q+i*4)});
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(nv*3).map((_,i)=>i%3===1?1:0),3));g.setIndex(idx);
- const o=new THREE.Mesh(g,groundLook(new THREE.MeshStandardMaterial({color:0xbdbab2,roughness:.7}),1.3));o.receiveShadow=true;scene.add(o)}
+ const o=new THREE.Mesh(g,groundLook(new THREE.MeshStandardMaterial({color:0xd2cfc6,roughness:.7,transparent:true}),.6,false,true));o.receiveShadow=true;scene.add(o)}
 function bgeo(w,h,d,du=16,dv=16){const g=new THREE.BoxGeometry(w,h,d),uv=g.attributes.uv,S=[[d,h],[d,h],0,0,[w,h],[w,h]];
  for(let f=0;f<6;f++)for(let k=0;k<4;k++){const i=f*4+k;if(!S[f]){uv.setXY(i,.02,.02);continue}uv.setXY(i,uv.getX(i)*S[f][0]/du,uv.getY(i)*S[f][1]/dv)}return g}
 // lots of small shapes that share a material are glued into ONE mesh: far fewer draw calls, so it stays fast
@@ -454,7 +454,7 @@ const TL={};{
  const stripe=new THREE.PlaneGeometry(.55,3.2);stripe.rotateX(-Math.PI/2);const zs=[],holes=[];
  for(let i=0;i<=N;i++)for(let j=0;j<=N;j++)for(let d=0;d<4;d++){if(!onMap(i+DX[d],j+DZ[d]))continue;const cx=i*C+DX[d]*(R/2+2),cz=j*C+DZ[d]*(R/2+2);
   for(let k=-5;k<=5;k++){const o=k*1.15;zs.push(DX[d]?[cx,.025,cz+o,Math.PI/2]:[cx+o,.025,cz,0])}}
- many(stripe,new THREE.MeshStandardMaterial({color:0xeeeeea,roughness:.65,map:paverT}),zs,false);
+ many(stripe,groundLook(new THREE.MeshStandardMaterial({color:0xeeeeea,roughness:.65,transparent:true}),.45,false,true),zs,false);
  for(let k=0;k<70;k++){const a=Math.floor(rnd(0,N+1))*C+rnd(-2.5,2.5),b=Math.floor(rnd(0,N))*C+R/2+rnd(3,B-3);holes.push(rand()<.5?[a,.022,b]:[b,.022,a])}
  const disc=new THREE.CylinderGeometry(.42,.42,.02,16);many(disc,new THREE.MeshStandardMaterial({color:0x3a3a3c,metalness:.7,roughness:.5}),holes,false);
  // traffic lights on every corner of every crossroads: a pole, and two signal boxes (one for each road)
@@ -516,45 +516,28 @@ const gc={},gk=(k,f)=>gc[k]||(gc[k]=f()),mc={},mt=c=>mc[c]||(mc[c]=mat(c)),ballG
 const cyl=(a,b,h)=>gk(`c${a}/${b}/${h}`,()=>{const g=new THREE.CylinderGeometry(a,b,h,14);g.translate(0,-h/2,0);return g});  // hangs down from its top
 const cube=(w,h,d)=>gk(`b${w}/${h}/${d}`,()=>new THREE.BoxGeometry(w,h,d));
 const SKINS=[0xe6b796,0xd5a07e,0xb27752,0x80533a,0xf1cdb2,0x9a6548],HAIRS=[0x1b1b1b,0x3b2416,0x6b4423,0xc9a15a,0xb5523b],PANTS=[0x33415c,0x2b2d42,0x5c4033,0x22333b];
-// o = optional fixed look {skin,hair,pant,skirt,long,beard}; anything left out is random
-
-// t = where in the stride they are, amt = how big the steps are, run = 0 (walking) to 1 (sprinting)
+// older people dress in quieter colours (cardigans, slacks, long skirts); children in bright ones
+const OLDTOPS=[0xc8b99a,0x9fb4c8,0x7d7f80,0x7a5c44,0x6d6e4f,0x8c5a6e,0x6e7f6a,0xb59a7a,0x5a6278,0xa0524d],OLDPANTS=[0x5d5b57,0x6b5a46,0x8a8172,0x3e3a45,0x4a4038,0x5b4a5f,0x2f3b4a];
+const KIDTOPS=[0xf15bb5,0xffd23f,0xb39ddb,0x4dd0c8,0x3a86ff,0xff6b5b,0x4caf50,0xff9f1c,0xffffff],KIDPANTS=[0x4a6fa5,0xd7263d,0x2b3a67,0xe86aa6,0x7b4fa0],KIDSHORTS=[0xb49a6e,0x2b3a67,0x4a6fa5,0x5d6d7e,0x3d5a40];
+const PACKS=[0x2b3a67,0xd7263d,0x1fb5a8,0xff9f1c,0x6a4c93,0x333333],BAGS=[0x4a3324,0x1b1b1b,0xd9c7a7,0x8c2f39,0xf4f1ea],TIGHTS=0x6e5a4c,STICK=0x4a3020;
 // ---------- other vehicles: box trucks, city buses, motorbikes and bicycles ----------
 // each type has its own top speed, pick-up, steering, size (r = how close things can get) and camera distance
-const busT=tex(512,128,g=>{g.fillStyle='#ffd23f';g.fillRect(0,0,512,128);g.fillStyle='#1fb5a8';g.fillRect(0,92,512,14);
- for(let k=0;k<8;k++){const gr=g.createLinearGradient(0,20,0,74);gr.addColorStop(0,'#3a4a5a');gr.addColorStop(1,'#141c24');g.fillStyle=gr;g.fillRect(14+k*62,20,54,54)}
- g.fillStyle='rgba(255,255,255,.18)';for(let k=0;k<8;k++){g.beginPath();g.moveTo(14+k*62,20);g.lineTo(40+k*62,20);g.lineTo(14+k*62,60);g.fill()}});
 const boxT=tex(512,128,g=>{g.fillStyle='#f4f4f0';g.fillRect(0,0,512,128);g.fillStyle='#ff6b5b';g.fillRect(0,96,512,10);g.fillStyle='#2b2d42';g.font='bold 46px Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('BAY FREIGHT',256,56)});
 const signT=tex(128,32,g=>{g.fillStyle='#111';g.fillRect(0,0,128,32);g.fillStyle='#ffb020';g.font='bold 20px monospace';g.textAlign='center';g.textBaseline='middle';g.fillText('42 BEACH',64,17)});
-const busM=new THREE.MeshStandardMaterial({map:busT,roughness:.4,metalness:.2}),boxM=new THREE.MeshStandardMaterial({map:boxT,roughness:.6}),busSignM=new THREE.MeshBasicMaterial({map:signT,toneMapped:false});
+const boxM=new THREE.MeshStandardMaterial({map:boxT,roughness:.6}),busSignM=new THREE.MeshBasicMaterial({map:signT,toneMapped:false});
 const chromeM=new THREE.MeshStandardMaterial({color:0xc9ced6,metalness:.9,roughness:.25}),seatM=mat(0x1b1b1b);
-const spokeG=new THREE.TorusGeometry(.33,.025,6,24);spokeG.rotateY(Math.PI/2);
-function tube(g,m,a,b,r=.025){const A=new THREE.Vector3(...a),Bv=new THREE.Vector3(...b),L=A.distanceTo(Bv),o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,L,6),m);
- o.position.copy(A).add(Bv).multiplyScalar(.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),Bv.clone().sub(A).normalize());g.add(o);return o}
+// trucks, buses, bicycles and motorbikes (gfx/vehicles.ts): built once, then every one shares the same shapes
+const amberM=new THREE.MeshStandardMaterial({color:0xb86a00,emissive:0xff8a00,emissiveIntensity:.35,roughness:.3}),metalM=new THREE.MeshStandardMaterial({color:0xc4c7cc,metalness:.55,roughness:.38});
+const VSLOT={glass:glassM,trim:trimM,chrome:chromeM,metal:metalM,lamp:lampM,drl:drlM,tail:tailM,amber:amberM,box:boxM,sign:busSignM,plate:plateM},BLOB={truck:[1.1,1.6],bus:[1.2,2.4],moto:[.3,.45],bike:[.3,.45]};
 function vehMesh(t,col,style){if(t==='car'||t==='sport')return carMesh(col,false,t==='sport'?'sport':style);
- const g=new THREE.Group(),add=(geo,m,x=0,y=0,z=0,sh=true)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=sh;o.receiveShadow=true;g.add(o);return o},B3=(w,h,d)=>new THREE.BoxGeometry(w,h,d);g.rotation.order='YXZ';g.userData.own=true;
- if(t==='truck'){const p=paint(col);
-  add(B3(2.3,.25,7.4),trimM,0,.62,0);                                                            // chassis
-  add(B3(2.3,1.7,1.9),p,0,1.6,2.75);add(B3(2.1,.75,.06),glassM,0,2.05,3.71,false);add(B3(.06,.6,1),glassM,1.16,2.05,2.9,false);add(B3(.06,.6,1),glassM,-1.16,2.05,2.9,false);   // cab with windows
-  add(B3(2.0,.25,.08),trimM,0,1.0,3.72,false);for(const x of[-.75,.75])add(B3(.4,.18,.06),lampM,x,1.2,3.73,false);
-  add(B3(2.4,2.6,5.1),boxM,0,2.15,-1.05);                                                        // cargo box
-  for(const x of[-.75,.75])add(B3(.3,.15,.06),tailM,x,.9,-3.62,false);
-  addWheels(g,[[-1.05,2.7],[1.05,2.7],[-1.05,-1.6],[1.05,-1.6],[-1.05,-2.6],[1.05,-2.6]].map(([x,z])=>[x,.5,z,.5]));
-  const b=add(CARG.blob,blobM,0,.03,0,false);b.scale.set(1.1,1,1.6);b.userData.blob=true;b.renderOrder=1}
- else if(t==='bus'){
-  add(B3(2.55,2.7,11.2),busM,0,1.75,0);add(B3(2.45,.12,11),mat(0xe8e2d4),0,3.16,0);
-  add(B3(2.3,1.3,.06),glassM,0,2.2,5.61,false);add(B3(1.4,.3,.06),busSignM,0,2.98,5.62,false);
-  for(const x of[-.9,.9]){add(B3(.4,.18,.06),lampM,x,.8,5.62,false);add(B3(.35,.18,.06),tailM,x,.9,-5.62,false)}
-  add(B3(.06,2,1),glassM,1.29,1.5,4.3,false);                                                    // the door
-  addWheels(g,[[-1.13,3.8],[1.13,3.8],[-1.13,-3.6],[1.13,-3.6]].map(([x,z])=>[x,.52,z,.52]));
-  const b=add(CARG.blob,blobM,0,.03,0,false);b.scale.set(1.2,1,2.4);b.userData.blob=true;b.renderOrder=1}
- else{const moto=t==='moto',fz=moto?.72:.55,rz=moto?-.68:-.52,wr=moto?.34:.33;
-  if(moto)addWheels(g,[[.001,wr,fz,wr],[.001,wr,rz,wr]],.62);else for(const z of[fz,rz])add(spokeG,wheelM,0,wr,z);
-  if(moto){const p=paint(col);add(B3(.3,.32,.62),p,0,.78,.12);add(B3(.24,.1,.6),seatM,0,.9,-.25);add(B3(.28,.3,.45),chromeM,0,.48,0);   // tank, seat, engine
-   tube(g,chromeM,[0,.36,fz],[0,1.02,.5],.035);tube(g,chromeM,[-.34,1.02,.5],[.34,1.02,.5],.02);add(B3(.16,.12,.08),lampM,0,.92,.62,false);add(B3(.14,.08,.04),tailM,0,.85,-.58,false)}
-  else{const fm=paint(col);tube(g,fm,[0,.33,rz],[0,.62,-.05]);tube(g,fm,[0,.62,-.05],[0,.33,0]);tube(g,fm,[0,.33,0],[0,.33,rz]);tube(g,fm,[0,.33,0],[0,.82,.4]);tube(g,fm,[0,.82,-.1],[0,.82,.4]);
-   tube(g,fm,[0,.82,.4],[0,.33,fz]);tube(g,chromeM,[0,.62,-.05],[0,.92,-.1]);add(B3(.12,.05,.22),seatM,0,.94,-.12);tube(g,chromeM,[-.25,1.0,.42],[.25,1.0,.42],.015);tube(g,chromeM,[0,.82,.4],[0,1,.42],.018)}
-  const b=add(CARG.blob,blobM,0,.03,0,false);b.scale.set(.3,1,.45);b.userData.blob=true;b.renderOrder=1}
+ const g=new THREE.Group(),q=vehParts(t);g.rotation.order='YXZ';
+ for(const[k,geo]of Object.entries(q.slots)){const m=k==='paint'?paint(col):k==='body'?paint(0xffd23f):k==='stripe'?paint(0x1fb5a8):VSLOT[k];   // buses: yellow with a teal stripe
+  const o=new THREE.Mesh(geo,m);o.castShadow=k==='paint'||k==='body'||k==='box'||k==='trim'||k==='metal';o.receiveShadow=true;g.add(o);if(k==='tail')g.userData.tail=o}
+ if(q.wheels.length)addWheels(g,q.wheels,q.wide,q.look);
+ if(q.spoked){const S=q.spoked,sp=[];for(const z of[S.fz,S.rz]){const w=new THREE.Group();w.position.set(0,S.y,z);w.rotation.order='YXZ';w.userData.front=z>0;
+   const ty=new THREE.Mesh(S.tyre,wheelM),spk=new THREE.Mesh(S.spokes,chromeM);ty.castShadow=true;w.add(ty,spk);g.add(w);sp.push(w)}
+  g.userData.spinners=sp;addWheels(g,[],1)}   // a bicycle's own spoked wheels turn with the same spin as everyone else's
+ const[bx,bz]=BLOB[t],b=new THREE.Mesh(CARG.blob,blobM);b.position.y=.03;b.scale.set(bx,1,bz);b.userData.blob=true;b.renderOrder=1;g.add(b);
  scene.add(g);return g}
 // someone riding a bike: seated, hands on the bars; on a bicycle the legs pedal round
 function ridePose(m,ph,pedal){const u=m.userData,[hl,hr,sl,sr]=u.limbs,a=pedal?Math.sin(ph)*.45:0;
@@ -569,64 +552,115 @@ function seatRider(m,c,lean){const[y,b]=SEAT[c.t],s=Math.sin(c.h),k=Math.cos(c.h
 // so a whole person is just 9 meshes (body, 2 thighs, 2 shins, 2 upper arms, 2 forearms).
 const pedM=clothLook(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78})),SPL=new THREE.SphereGeometry(1,12,8),SPHI=new THREE.SphereGeometry(1,28,18),SPSL=new THREE.SphereGeometry(1,6,4),SPSH=new THREE.SphereGeometry(1,14,10);
 const IRIS=[0x4a2e1a,0x2b1a10,0x3a6ea5,0x4f7a3a,0x6b4a2a],SHOES=[0xf4f4f0,0x1b1b1b,0x8a5a3a,0xd7263d,0x3a86ff,0x555a60];
-const torsoG={};
-function torsoShape(fem){return torsoG[fem]||(torsoG[fem]=(()=>{const p=(fem?[[0,.9],[.12,.92],[.16,.94],[.17,1],[.155,1.06],[.13,1.13],[.14,1.22],[.17,1.31],[.18,1.39],[.17,1.45],[.1,1.5],[.05,1.52]]
- :[[0,.9],[.12,.92],[.155,.94],[.16,1],[.155,1.08],[.155,1.16],[.17,1.25],[.205,1.35],[.22,1.42],[.19,1.47],[.1,1.51],[.05,1.53]]).map(([r,y])=>new THREE.Vector2(r,y));
- const g=new THREE.LatheGeometry(p,24);g.scale(1,1,.62);g.computeVertexNormals();return g})())}
+const torsoG={},TORUS=new THREE.TorusGeometry(.024,.0035,5,16);
+// the chest, from the hips up to the collar, spun round from an outline [radius, height]: m man, f woman, k child,
+// em older man, ef older woman. Then pushed out a little at the front (bust, belly) and at the back (seat),
+// so a woman has a narrower waist, wider hips and a gentle bust, seen from the front and from the side
+const TORSO={m:[[0,.9],[.12,.92],[.155,.94],[.16,1],[.155,1.08],[.155,1.16],[.17,1.25],[.205,1.35],[.22,1.42],[.19,1.47],[.1,1.51],[.05,1.53]],
+ f:[[0,.9],[.125,.92],[.165,.94],[.176,1],[.158,1.06],[.126,1.13],[.134,1.21],[.16,1.3],[.17,1.38],[.166,1.45],[.1,1.5],[.05,1.52]],
+ k:[[0,.9],[.12,.92],[.15,.94],[.152,1],[.148,1.08],[.148,1.16],[.158,1.25],[.172,1.34],[.18,1.41],[.165,1.47],[.1,1.51],[.05,1.53]],
+ em:[[0,.9],[.12,.92],[.16,.94],[.168,1],[.17,1.08],[.17,1.16],[.172,1.25],[.195,1.35],[.205,1.42],[.18,1.47],[.1,1.51],[.05,1.53]],
+ ef:[[0,.9],[.13,.92],[.172,.94],[.182,1],[.172,1.08],[.162,1.16],[.165,1.24],[.172,1.32],[.176,1.39],[.168,1.45],[.1,1.5],[.05,1.52]]};
+const BULGE={m:[0,0,0],f:[.2,0,.16],k:[0,.04,0],em:[0,.16,0],ef:[.12,.06,.08]};   // [bust, belly, seat]
+function torsoShape(k){return torsoG[k]||(torsoG[k]=(()=>{const g=new THREE.LatheGeometry(TORSO[k].map(([r,y])=>new THREE.Vector2(r,y)),24);g.scale(1,1,.62);
+ const[bu,be,se]=BULGE[k],p=g.attributes.position;for(let i=0;i<p.count;i++){const y=p.getY(i),z=p.getZ(i);
+  p.setZ(i,z*(1+(z>0?bu*Math.exp(-(((y-1.33)/.065)**2))+be*Math.exp(-(((y-1.1)/.1)**2)):se*Math.exp(-(((y-.99)/.075)**2)))))}
+ g.computeVertexNormals();return g})())}
+// o = optional fixed look {skin,hair,pant,skirt,long,beard,uniform,size} and who they are: age 'kid' | 'adult' | 'elder',
+// pose 'free' | 'pocket' | 'phone' | 'bag' | 'cane', backpack (a colour), glasses, stoop. Anything left out is picked at random
 function pedMesh(c,gender,o={}){const SPH=o.size===1?SPHI:SPL,SPS=o.size===1?SPSH:SPSL,g=new THREE.Group(),   // players get rounder shapes than passers-by
- fem=gender==='female',u=g.userData={limbs:[],knees:[],elbows:[],gender,ph:0};g.rotation.order='YXZ';
- const skin=o.skin??pick(SKINS),hair=o.hair??pick(HAIRS),pant=o.pant??pick(PANTS),shirt=c,shoe=o.uniform?0x111111:pick(SHOES),sole=shoe===0xf4f4f0?0xdedad2:0xf0ede6;
- const skirt=o.skirt??(fem&&rand()<.45),longSleeve=o.uniform||rand()<.4,lip=fem?0xb0434a:0x9a5a4e,iris=pick(IRIS),dark=0x1b1b1b;
- const style=o.uniform?'buzz':fem?(o.long===true?'long':o.long===false?pick(['pony','bun']):pick(['long','long','pony','bun','curly'])):pick(['short','short','buzz','curly','bald']);
- const fab=col=>col===skin||col===lip||col===iris||col===0xf8f6f2?0:col===shoe||col===sole?3:col===hair?4:col===pant?2:1;
- const bit=(L,geo,col,x,y,z,sx=1,sy=sx,sz=sx)=>{const q=geo.clone();q.scale(sx,sy,sz);q.translate(x,y,z);L.push(tint(q,col,fab(col)))};
+ fem=gender==='female',age=o.age||'adult',kid=age==='kid',old=age==='elder',u=g.userData={limbs:[],knees:[],elbows:[],gender,age,ph:0,pose:o.pose||'free'};g.rotation.order='YXZ';
+ const tk=kid?'k':old?(fem?'ef':'em'):fem?'f':'m',grey=old?pick([0xdedbd4,0xc9c6c0,0xb8b5ae]):0;
+ const skin=o.skin??pick(SKINS),hair=o.hair??(grey||pick(HAIRS)),pant=o.pant??pick(old?OLDPANTS:kid?(fem?KIDPANTS:KIDSHORTS):PANTS),shirt=c;
+ const shoe=o.uniform?0x111111:old?pick([0x3a2a20,0x1b1b1b,0x5a4636]):pick(SHOES),sole=shoe===0xf4f4f0?0xdedad2:old?0x2a2a2a:0xf0ede6;
+ const skirt=o.skirt??(fem&&rand()<(kid?.75:old?.85:.45)),longSkirt=skirt&&old,shorts=o.shorts??(kid&&!skirt);
+ const longSleeve=o.uniform||old||(!kid&&rand()<.4),lip=fem?(old?0x9a5a58:0xb0434a):0x9a5a4e,iris=pick(IRIS),dark=0x1b1b1b;
+ const style=o.uniform?'buzz':o.style??(old?(fem?pick(['bun','bun','short']):'fringe'):kid?(fem?pick(['pony','pigtails','long']):pick(['short','short','curly','buzz'])):
+  fem?(o.long===true?'long':o.long===false?pick(['pony','bun']):pick(['long','long','pony','pony','bun','curly'])):pick(['short','short','buzz','curly','bald']));
+ const glasses=o.glasses??rand()<(old?.55:kid?.06:.12);
+ const fab=col=>col===skin||col===lip||col===iris||col===0xf8f6f2?0:col===shoe||col===sole||col===STICK?3:col===hair?4:col===pant||col===TIGHTS?2:1;
+ const bit=(L,geo,col,x,y,z,sx=1,sy=sx,sz=sx,rx=0,ry=0,rz=0)=>{const q=geo.clone();q.scale(sx,sy,sz);if(rx||ry||rz)q.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx,ry,rz)));q.translate(x,y,z);L.push(tint(q,col,fab(col)))};
  const mesh=(par,L)=>{const m=new THREE.Mesh(mergeC(L),pedM);m.castShadow=true;m.receiveShadow=true;par.add(m);return m};
  const joint=(p,x,y,z)=>{const j=new THREE.Group();j.position.set(x,y,z);p.add(j);return j};
- const B=[];   // everything on the body that doesn't swing
- bit(B,SPH,pant,0,.95,-.005,fem?.152:.142,.1,.088);                                                 // hips
- const t=torsoShape(fem).clone();B.push(tint(t,shirt));                                           // chest
- if(o.uniform)bit(B,cyl(.163,.163,.045),dark,0,.975,0,1,1,.66);else bit(B,cyl(.152,.158,.06),shirt,0,.95,0,1,1,.63);   // belt for the police, a loose shirt hem for everyone else
- if(skirt)bit(B,cyl(.165,.28,.42),pant,0,1.03,0,1,1,.78);
+ // older people stoop: the higher up, the further forward (a rounded back, the head pushed forward); some men slouch a bit
+ const stoop=o.stoop??(old?(fem?.34:.28):!fem&&!kid&&!o.uniform&&o.size!==1?rnd(0,.1):0),bend=y=>stoop*Math.max(0,y-1)**1.5;
+ const hs=kid?1.28:1;   // a child's head is big for the body
+ const wb=o.size===1||o.uniform||kid?1:old?rnd(1,1.08):rnd(.93,1.1),lt=1+(wb-1)*.6;   // build: slimmer or heavier
+ const B=[],H=[];   // B: everything on the body that doesn't swing; H: the head and hair
+ bit(B,SPH,pant,0,.95,-.005,(fem?.158:.142)*wb,.1,.088*wb);                                          // hips
+ const t=torsoShape(tk).clone();t.scale(wb,1,wb);B.push(tint(t,shirt));                             // chest
+ if(o.uniform)bit(B,cyl(.163,.163,.045),dark,0,.975,0,1,1,.66);else bit(B,cyl(.152*wb,.158*wb,.06),shirt,0,.95,0,1,1,.63);   // belt for the police, a loose shirt hem for everyone else
+ if(skirt){if(longSkirt)bit(B,cyl(.168*wb,.3,.74),pant,0,1.03,0,1,1,.8);else bit(B,cyl(.165*wb,kid?.25:.28,kid?.36:.42),pant,0,1.03,0,1,1,.78)}   // grandmas wear long skirts
  bit(B,cyl(.072,.072,.04),shirt,0,1.52,0,1,1,.9);                                                // collar
  bit(B,cyl(.047,.055,.12),skin,0,1.6,0);                                                         // neck
- bit(B,SPH,skin,0,1.685,0,.1,.122,.112);bit(B,SPH,skin,0,1.627,.014,.08,.062,.088);              // head + jaw
- for(const s of[-1,1]){bit(B,SPS,skin,.1*s,1.68,-.005,.02,.034,.024);                             // ears
-  bit(B,SPS,0xf8f6f2,.038*s,1.695,.096,.022,.014,.012);bit(B,SPS,iris,.038*s,1.695,.105,.01,.01,.006);   // eyes
-  bit(B,cube(.044,.009,.012),hair,.04*s,1.722,.104)}                                              // eyebrows
- bit(B,SPS,skin,0,1.665,.108,.016,.03,.024);bit(B,SPS,lip,0,1.632,.1,.025,.008,.012);           // nose, lips
- if(style!=='bald')(style==='buzz'?bit(B,SPH,hair,0,1.712,-.016,.104,.098,.112):bit(B,SPH,hair,0,1.715,-.02,.11,.1,.113));   // hair on top
- if(style==='short')bit(B,SPH,hair,0,1.665,-.045,.1,.08,.085);
- if(style==='long'){bit(B,SPH,hair,0,1.56,-.07,.112,.2,.06);for(const s of[-1,1])bit(B,SPH,hair,.095*s,1.6,-.01,.032,.13,.06)}
- if(style==='pony')bit(B,SPH,hair,0,1.6,-.135,.045,.12,.045);
- if(style==='bun')bit(B,SPH,hair,0,1.755,-.095,.055,.05,.055);
- if(style==='curly')for(let k=0;k<9;k++){const a=k*.7;bit(B,SPH,hair,Math.cos(a)*.08,1.73+Math.sin(k)*.03,Math.sin(a)*.08-.02,.05)}
- if(!fem&&(o.beard??rand()<.25))bit(B,SPH,hair,0,1.605,.03,.086,.05,.075);
- if(o.uniform){const navy=0x15203a,gold=0xffc83d;bit(B,SPH,navy,0,1.75,-.01,.118,.072,.124);bit(B,cube(.18,.018,.11),dark,0,1.745,.115);bit(B,cube(.04,.035,.01),gold,0,1.79,.118);
+ bit(H,SPH,skin,0,1.685,0,.1,.122,.112);bit(H,SPH,skin,0,1.627,.014,.08,.062,.088);              // head + jaw
+ for(const s of[-1,1]){bit(H,SPS,skin,.1*s,1.68,-.005,.02,.034,.024);                             // ears
+  bit(H,SPS,0xf8f6f2,.038*s,1.695,.096,.022,.014,.012);bit(H,SPS,iris,.038*s,1.695,.105,.01,.01,.006);   // eyes
+  bit(H,cube(.044,.009,.012),hair,.04*s,1.722,.104)}                                              // eyebrows
+ bit(H,SPS,skin,0,1.665,.108,.016,.03,.024);bit(H,SPS,lip,0,1.632,.1,.025,.008,.012);           // nose, lips
+ if(style!=='bald'&&style!=='fringe')(style==='buzz'?bit(H,SPH,hair,0,1.712,-.016,.104,.098,.112):bit(H,SPH,hair,0,1.715,-.02,.11,.1,.113));   // hair on top
+ if(style==='short')bit(H,SPH,hair,0,1.665,-.045,.1,.08,.085);
+ if(style==='long'){bit(H,SPH,hair,0,1.56,-.07,.112,.2,.06);for(const s of[-1,1])bit(H,SPH,hair,.095*s,1.6,-.01,.032,.13,.06);   // open hair down the back
+  bit(H,SPH,hair,0,1.76,.045,.09,.032,.055)}                                                      // and a fringe over the forehead
+ let pony=null;
+ if(style==='pony'){bit(H,SPS,0x2b2b2b,0,1.715,-.118,.024,.024,.02);pony=[];for(let k=0;k<=9;k++){const f=k/9;pony.push([0,-.012-f*.215,-.03-.02*Math.sin(f*Math.PI),.033+.008*Math.sin(f*Math.PI)-.013*f])}}   // a hair tie; the tail itself swings (below)
+ if(style==='pigtails')for(const s of[-1,1]){bit(H,SPS,0xf15bb5,.098*s,1.665,-.06,.018);for(const[d,r]of[[.035,.03],[.075,.027],[.11,.02]])bit(H,SPH,hair,.112*s,1.665-d,-.068,r,r*1.2,r)}
+ if(style==='bun')bit(H,SPH,hair,0,1.755,-.095,.055,.05,.055);
+ if(style==='curly')for(let k=0;k<9;k++){const a=k*.7;bit(H,SPH,hair,Math.cos(a)*.08,1.73+Math.sin(k)*.03,Math.sin(a)*.08-.02,.05)}
+ if(style==='fringe'){bit(H,SPH,hair,0,1.672,-.03,.107,.052,.104);                               // bald on top, a ring of white hair round the back and sides
+  for(let k=0;k<7;k++){const x=rnd(-.045,.045),z=rnd(-.06,.04),y=1.685+.122*Math.sqrt(Math.max(0,1-(x/.1)**2-(z/.112)**2));bit(H,SPS,hair,x,y+.002,z,.004,.003,rnd(.028,.05),0,rnd(-.8,.8),0)}}   // and a few thin white hairs left on top
+ if(!fem&&!kid&&(o.beard??rand()<(old?.15:.25)))bit(H,SPH,hair,0,1.605,.03,.086,.05,.075);
+ if(!fem&&old&&rand()<.45)bit(H,SPH,hair,0,1.648,.104,.03,.009,.013);                            // moustache
+ if(glasses){const fr=old?pick([0x2a2622,0x6b5a45,0xb8b2a8]):pick([0x111111,0x3a2a1a]);
+  for(const s of[-1,1]){bit(H,TORUS,fr,.04*s,1.697,.115);bit(H,cube(.004,.006,.128),fr,.0845*s,1.7,.051,1,1,1,0,-.294*s,0)}
+  bit(H,cube(.024,.005,.005),fr,0,1.7,.117)}
+ if(o.uniform){const navy=0x15203a,gold=0xffc83d;bit(H,SPH,navy,0,1.75,-.01,.118,.072,.124);bit(H,cube(.18,.018,.11),dark,0,1.745,.115);bit(H,cube(.04,.035,.01),gold,0,1.79,.118);
   bit(B,cube(.045,.055,.012),gold,.08,1.37,.135);bit(B,cube(.05,.08,.04),dark,-.13,1.4,.12);bit(B,cube(.06,.14,.08),dark,.17,.98,.02)}   // cap, badges, radio, holster
- const sw=fem?.2:.235;for(const s of[-1,1])bit(B,SPH,shirt,sw*s*.9,1.415,0,.055,.05,.056);             // shoulders
+ if(o.backpack){const bp=o.backpack;bit(B,cube(.27,.32,.13),bp,0,1.22,-.17);bit(B,SPH,bp,0,1.38,-.17,.135,.05,.065);bit(B,cube(.2,.13,.04),bp,0,1.13,-.245);
+  for(const s of[-1,1])bit(B,cube(.035,.3,.012),dark,.085*s,1.3,.128)}                            // straps over the chest
+ const sw=(kid?.19:fem?.2:.235)*(1+(wb-1)*.5);for(const s of[-1,1])bit(B,SPH,shirt,sw*s*.9,1.415,0,.055*lt,.05,.056*lt);   // shoulders
+ for(const q of H){if(hs!==1){q.translate(0,-1.6,0);q.scale(hs,hs,hs);q.translate(0,1.6,0)}B.push(q)}
+ if(stoop)for(const q of B){const p=q.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,p.getZ(i)+bend(p.getY(i)))}
  mesh(g,B);
- const legC=skirt?skin:pant;
- for(const s of[-1,1]){const hip=joint(g,.095*s,.92,0),T=[],S=[];
-  bit(T,SPH,legC,0,0,0,.085);bit(T,cyl(.086,.064,.46),legC,0,0,0);bit(T,SPH,legC,0,-.46,0,.064);mesh(hip,T);     // thigh + knee
-  const kn=joint(hip,0,-.46,0);bit(S,cyl(.062,.044,.4),legC,0,0,0);bit(S,SPH,skin,0,-.4,0,.044);
+ const legC=skirt?(longSkirt?TIGHTS:skin):pant;
+ for(const s of[-1,1]){const hip=joint(g,(fem?.1:.095)*s*(1+(wb-1)*.5),.92,0),T=[],S=[];
+  if(shorts){bit(T,SPH,pant,0,0,0,.088*lt);bit(T,cyl(.093*lt,.086*lt,.2),pant,0,0,0);bit(T,cyl(.08*lt,.062,.46),skin,0,0,0);bit(T,SPH,skin,0,-.46,0,.062)}   // shorts, bare knees
+  else{bit(T,SPH,legC,0,0,0,.085*lt);bit(T,cyl(.086*lt,.064,.46),legC,0,0,0);bit(T,SPH,legC,0,-.46,0,.064)}mesh(hip,T);   // thigh + knee
+  const kn=joint(hip,0,-.46,0);bit(S,cyl(.062,.044,.4),shorts?skin:legC,0,0,0);bit(S,SPH,skin,0,-.4,0,.044);
+  if(kid)bit(S,cyl(.048,.047,.07),0xf4f4f0,0,-.32,0);                                             // white socks
   bit(S,SPH,shoe,0,-.428,.04,.05,.044,.122);bit(S,cube(.088,.02,.22),sole,0,-.462,.04);mesh(kn,S);                 // shin + shoe
   u.limbs.push(hip);u.knees.push(kn)}
- for(const s of[-1,1]){const sh=joint(g,sw*s,1.42,0),U=[],F=[];
-  if(longSleeve)bit(U,cyl(.056,.046,.29),shirt,0,0,0);else{bit(U,cyl(.06,.054,.15),shirt,0,0,0);bit(U,cyl(.048,.042,.29),skin,0,0,0)}
+ for(const s of[-1,1]){const sh=joint(g,sw*s,1.42,bend(1.42)),U=[],F=[];
+  if(longSleeve)bit(U,cyl(.056*lt,.046*lt,.29),shirt,0,0,0);else{bit(U,cyl(.06*lt,.054*lt,.15),shirt,0,0,0);bit(U,cyl(.048*lt,.042,.29),skin,0,0,0)}
   bit(U,SPH,longSleeve?shirt:skin,0,-.29,0,.044);mesh(sh,U);                                                        // upper arm + elbow
   const el=joint(sh,0,-.29,0);bit(F,cyl(.043,.033,.25),longSleeve?shirt:skin,0,0,0);
-  bit(F,SPH,skin,0,-.29,.005,.026,.052,.04);bit(F,SPS,skin,-.022*s,-.27,.03,.013,.028,.013);mesh(el,F);               // forearm, hand, thumb
+  bit(F,SPH,skin,0,-.29,.005,.026,.052,.04);bit(F,SPS,skin,-.022*s,-.27,.03,.013,.028,.013);                          // forearm, hand, thumb
+  if(s===1&&u.pose==='phone'){bit(F,cube(.068,.135,.011),0x1b1d22,0,-.31,.035);bit(F,cube(.058,.118,.002),0x8fb4dd,0,-.31,.042)}   // a phone, screen towards the face
+  mesh(el,F);
+  if(s===1&&(u.pose==='cane'||u.pose==='bag')){const h=joint(el,0,-.29,.01),Hg=[];   // held in the hand, always hanging straight down
+   if(u.pose==='cane'){bit(Hg,cyl(.012,.011,.87),STICK,0,.015,0);bit(Hg,cyl(.014,.014,.11),STICK,0,.03,-.02,1,1,1,-Math.PI/2);bit(Hg,cyl(.016,.016,.03),dark,0,-.83,0)}   // a walking stick with a rubber tip
+   else{const bc=pick(BAGS),big=fem?.8:1;bit(Hg,cube(.3*big,.24*big,.1),bc,0,-.17*big,0);for(const x of[-.05,.05])bit(Hg,cube(.012,.06,.012),bc,x,-.03,0)}   // a handbag, briefcase or shopping bag
+   mesh(h,Hg);u.hang=h}
   u.limbs.push(sh);u.elbows.push(el)}
- if(o.size!==1&&!o.uniform)g.scale.setScalar(o.size??rnd(.94,1.06));
+ if(pony){const y=1.6+.115*hs,j=joint(g,0,y,-.118*hs+bend(y)),Pg=[];for(const[x,py,pz,r]of pony)bit(Pg,SPH,hair,x,py,pz,r,r*1.15,r);j.scale.setScalar(hs);mesh(j,Pg);u.pony=j}
+ if(o.size!==1&&!o.uniform)g.scale.setScalar(o.size??(kid?rnd(.66,.75):old?rnd(.92,1):rnd(.94,1.06)));
+ u.cad=kid?1.35:old?.85:1;u.stride=kid?1.05:old?.62:1;u.bounce=kid?1.7:old?.4:1;   // children take quick bouncy steps, older people short slow ones
  scene.add(g);return g}
-function swing(m,t,amt,run=0){const u=m.userData,s=Math.sin(t)*amt,c=Math.cos(t),[hl,hr,sl,sr]=u.limbs;
+// t = where in the stride they are, amt = how big the steps are, run = 0 (walking) to 1 (sprinting)
+function swing(m,t,amt,run=0){const u=m.userData,s=Math.sin(t)*amt,c=Math.cos(t),[hl,hr,sl,sr]=u.limbs,e=u.elbows;
  hl.rotation.x=s;hr.rotation.x=-s;sl.rotation.x=-s*.9;sr.rotation.x=s*.9;                 // opposite arm and leg swing together
  u.knees[0].rotation.x=(Math.max(0,-c)*1.3+.08)*amt*(1+run);u.knees[1].rotation.x=(Math.max(0,c)*1.3+.08)*amt*(1+run);   // knee bends as the leg comes forward
- u.elbows[0].rotation.x=u.elbows[1].rotation.x=-(.2+run*1.1);
- if(u.aim){sr.rotation.x=-1.45;u.elbows[1].rotation.x=0}}   // holding a gun up, pointing forward
-//                             // runners bend their elbows
+ e[0].rotation.x=e[1].rotation.x=-(.2+run*1.1);                                            // runners bend their elbows
+ if(!run)switch(u.pose){                                                                    // how people carry themselves
+  case'pocket':sl.rotation.x=.05-s*.12;sr.rotation.x=.05+s*.12;e[0].rotation.x=e[1].rotation.x=-.4;break;   // hands in the pockets
+  case'phone':sr.rotation.x=-.45+s*.04;e[1].rotation.x=-1.3;break;                          // looking at a phone
+  case'bag':sr.rotation.x=s*.3;e[1].rotation.x=-.08;break;
+  case'cane':sr.rotation.x=-.18+s*.35;e[1].rotation.x=-.38;break}
+ if(u.hang)u.hang.rotation.x=-(sr.rotation.x+e[1].rotation.x);
+ if(u.pony){u.pony.rotation.z=Math.sin(t)*.16*Math.min(1,amt*2);u.pony.rotation.x=.12+run*.4+Math.abs(c)*.05*amt}   // the ponytail swings from side to side
+ if(u.aim){sr.rotation.x=-1.45;e[1].rotation.x=0}}   // holding a gun up, pointing forward
 // faster = quicker steps, bigger swing and a forward lean. Returns how much they are running (0..1)
-function animate(m,speed,dt){const u=m.userData,run=clamp((speed-3.5)/4,0,1);u.ph+=(3.2+speed*1.3)*dt;swing(m,u.ph,speed>.1?Math.min(1,.38+speed*.07):0,run);return run}
+function animate(m,speed,dt){const u=m.userData,run=clamp((speed-3.5)/4,0,1);u.ph+=(3.2+speed*1.3)*dt*(u.cad||1);swing(m,u.ph,speed>.1?Math.min(1,(.38+speed*.07)*(u.stride||1)):0,run);return run}
 const inb=(i,j)=>i>=0&&i<=N&&j>=0&&j<=N;
 const lanePt=(i,j,d)=>{const h=d*Math.PI/2;return[i*C-Math.cos(h)*3.5,j*C+Math.sin(h)*3.5]};
 const onWalk=(x,z)=>{const u=((x+R/2)%C+C)%C,w=((z+R/2)%C+C)%C;return x>0&&x<W&&z>0&&z<W&&u>R&&w>R};
@@ -661,10 +695,16 @@ for(const t of TRAFFIC)makeAI('traffic',Math.floor(rnd(0,N+1)),Math.floor(rnd(0,
 // pedestrians: states are walk (round the block), go (to a point), in (inside a shop), flee (running from a car), down
 const peds=[],SHIRTS=[0xff6b5b,0x1fb5a8,0xffd23f,0xffffff,0x9b5de5,0x00bbf9,0xf15bb5,0x2b2d42];
 function perPt(p,t){t=((t%(4*S4))+4*S4)%(4*S4);const seg=Math.floor(t/S4),u=t%S4,xy=[[u,0],[S4,u],[S4-u,S4],[0,S4-u]][seg];return[p.x0+xy[0],p.z0+xy[1],seg]}
-for(let k=0;k<44;k++){const i=Math.floor(rnd(0,N)),j=Math.floor(rnd(0,N)),jog=rand()<.15;
- const p={m:pedMesh(pick(SHIRTS),pick(['male','female'])),blk:i*N+j,x0:i*C+R/2+1.2,z0:j*C+R/2+1.2,t:rnd(0,4*S4),dir:pick([1,-1]),
-  v:jog?rnd(4.2,5.4):rnd(1.7,2.5),st:'walk',x:0,z:0,h:0,timer:0,cool:rnd(0,4),door:null};
- [p.x,p.z]=perPt(p,p.t);peds.push(p)}
+// who walks round the blocks: women and men (some on the phone, with a bag or their hands in their pockets, a few
+// jogging), older people walking slowly (most grandmas with a stick), and children walking beside a parent
+function walker(look,v,i=Math.floor(rnd(0,N)),j=Math.floor(rnd(0,N))){const p={m:pedMesh(look.c,look.g,look),blk:i*N+j,x0:i*C+R/2+1.2,z0:j*C+R/2+1.2,t:rnd(0,4*S4),dir:pick([1,-1]),
+  v,st:'walk',x:0,z:0,h:0,timer:0,cool:rnd(0,4),door:null};[p.x,p.z]=perPt(p,p.t);peds.push(p);return p}
+for(let k=0;k<7;k++){const fem=k<4;walker({c:pick(OLDTOPS),g:fem?'female':'male',age:'elder',pose:fem?(k<3?'cane':'bag'):pick(['cane','free','pocket'])},rnd(.75,1.1))}
+const grown=[];
+for(let k=0;k<29;k++){const fem=k%2===0,jog=k>=8&&rand()<.15,pose=jog?'free':fem?pick(['free','free','bag','phone']):pick(['free','free','pocket','pocket','phone','bag']);
+ grown.push(walker({c:pick(SHIRTS),g:fem?'female':'male',pose,backpack:!jog&&rand()<.15?pick(PACKS):0},jog?rnd(4.2,5.4):rnd(1.7,2.5)))}
+for(let k=0;k<8;k++){const L=grown[k];L.v=rnd(1.5,1.85);const p=walker({c:pick(KIDTOPS),g:k%2?'male':'female',age:'kid',backpack:rand()<.5?pick(PACKS):0},L.v);
+ p.blk=L.blk;p.x0=L.x0;p.z0=L.z0;p.dir=L.dir;p.t=L.t-.35*L.dir;p.lead=L;p.kid=true;L.hasKid=true;[p.x,p.z]=perPt(p,p.t)}
 const START={x:W,z:W/2+6,h:0};
 // the two characters you can play
 const P={x:START.x,z:START.z,h:START.h,mode:'foot',car:null,inside:null,m:null,who:'maya',gear:{},boost:0,boostK:1,ice:0,
@@ -1150,7 +1190,7 @@ function switchGun(){if(P.mode!=='foot')return;const ids=[null,...Object.keys(P.
 function reload(){if(state!=='play'||!P.gun||P.reloadT>0)return;const g=P.guns[P.gun],G=GUNS[P.gun];if(g.mag>=G.mag)return;
  if(!g.ammo)return toast('No spare ammo. Buy some at a shop');P.reloadT=G.reload;sfx.reload()}
 // everyone and everything a bullet can hit
-function targets(){const T=[];for(const p of peds)if(p.st!=='down'&&p.st!=='in')T.push({o:p,k:'ped',x:p.x,z:p.z,y:1.2});
+function targets(){const T=[];for(const p of peds)if(p.st!=='down'&&p.st!=='in'&&!p.kid)T.push({o:p,k:'ped',x:p.x,z:p.z,y:1.2});
  for(const f of officers)if(f.st!=='down')T.push({o:f,k:'cop',x:f.x,z:f.z,y:1.2});
  for(const c of cars)if(c.kind!=='wreck'&&c!==P.car)T.push({o:c,k:'car',x:c.x,z:c.z,y:.8});
  for(const o of others.values())if(o.seen&&o.mode!=='in'&&!o.ghost&&!(o.hp===0))T.push({o,k:'peer',car:o.mode==='car',x:o.x,z:o.z,y:(o.y||0)+(o.mode==='car'?.8:1.2)});return T}
@@ -1296,7 +1336,7 @@ function update(dt){
    v*=-.25}
   c.v=v;
   if(vt.two){const lean=-tr*.32*clamp(Math.abs(v)/10,0,1);seatRider(P.m,c,lean);ridePose(P.m,(P.m.userData.ph+=v*dt*1.1),vt.pedal);c.m.rotation.z=lean*.8}
-  if(!sky&&Math.abs(v)>(vt.pedal?9:5))for(const p of peds)if(p.st!=='down'&&p.st!=='in'&&(p.x-c.x)**2+(p.z-c.z)**2<(vt.r+.6)**2){p.st='down';p.timer=12;p.m.rotation.x=-Math.PI/2;p.m.position.y=(onWalk(p.x,p.z)?.3:0)+.12;addWanted(1)}
+  if(!sky&&Math.abs(v)>(vt.pedal?9:5))for(const p of peds)if(p.st!=='down'&&p.st!=='in'&&(p.x-c.x)**2+(p.z-c.z)**2<(vt.r+.6)**2){if(p.kid){const d=Math.hypot(p.x-c.x,p.z-c.z)||1,k=(vt.r+.7)/d,nx=c.x+(p.x-c.x)*k,nz=c.z+(p.z-c.z)*k;if(!hit(nx,nz,.3)){p.x=nx;p.z=nz}scare(p,c.x,c.z);continue}p.st='down';p.timer=12;p.m.rotation.x=-Math.PI/2;p.m.position.y=(onWalk(p.x,p.z)?.3:0)+.12;addWanted(1)}
   if(!sky&&Math.abs(v)>(vt.pedal?9:5))for(const f of officers)if(f.st!=='down'&&(f.x-c.x)**2+(f.z-c.z)**2<(vt.r+.6)**2){downOfficer(f);addWanted(2)}
   if(P.car!==c)return;if(c.hp<=0)wreck(c);else if(!P.alt&&!(P.flyT>0))rampTick(c,v)}
  const pp=ppos();if((fillT-=dt)<=0){fillT=2;const n=cars.reduce((a,c)=>a+(c.kind==='traffic'?1:0),0);   // keep the streets busy: new traffic arrives out of sight
@@ -1336,17 +1376,19 @@ function update(dt){
   if(p.st!=='flee')for(const c of cars)if(Math.abs(c.v)>8&&(c.x-p.x)**2+(c.z-p.z)**2<110){p.st='flee';p.timer=rnd(1.5,2.5);p.fh=Math.atan2(p.x-c.x,p.z-c.z);if(rand()<.3)say(p.m,pick(['Aaah!','Watch out!','Hey, slow down!']));break}
   p.dcool=(p.dcool||0)-dt;
   if(p.st!=='flee'&&p.next!=='back'&&p.dcool<=0&&P.mode==='foot'&&!P.inside&&!P.roof&&(p.x-P.x)**2+(p.z-P.z)**2<2.9){dodge(p);if(rand()<.5)say(p.m,pick(SORRY))}   // you come close: they step aside by themselves
-  if(p.st==='flee'){p.timer-=dt;spd=6.2;let moved=false;                       // run away from the car, around walls if needed
+  if(p.st==='flee'){p.timer-=dt;spd=p.kid?4.6:p.m.userData.age==='elder'?2.1:6.2;let moved=false;                       // run away from the car, around walls if needed
    for(const o of[0,.8,-.8,1.6,-1.6]){const a=p.fh+o,nx=p.x+Math.sin(a)*spd*dt,nz=p.z+Math.cos(a)*spd*dt;if(!hit(nx,nz,.35)){p.x=nx;p.z=nz;p.h=a;moved=true;break}}
    if(!moved)spd=0;if(p.timer<=0)backToLoop(p)}
   else if(p.st==='go'){const dx=p.tx-p.x,dz=p.tz-p.z,L=Math.hypot(dx,dz);spd=p.v;
    if(L<.15){spd=0;if(p.next==='in'){p.st='in';p.m.visible=false;p.timer=rnd(5,15)}else if(p.next==='back')backToLoop(p);else p.st='walk'}
    else{const s=Math.min(L,spd*dt);p.x+=dx/L*s;p.z+=dz/L*s;p.h=Math.atan2(dx,dz)}}
-  else{spd=p.v;p.t+=spd*p.dir*dt;const[x,z,seg]=perPt(p,p.t);p.x=x;p.z=z;p.h=[Math.PI/2,0,-Math.PI/2,Math.PI][seg]+(p.dir<0?Math.PI:0);
-   p.cool-=dt;if(p.cool<=0)for(const d of doorsBy[p.blk]||[])if((d.px-x)**2+(d.pz-z)**2<.6){p.cool=6;if(rand()<.5){p.door=d;goTo(p,d.x+d.nx*.35,d.z+d.nz*.35,'in')}break}}
+  else{spd=p.v;const L=p.lead;if(L&&L.st==='walk'){const per=4*S4;let d=(L.t-.35*L.dir)-p.t;d=((d%per)+per*1.5)%per-per/2;p.dir=L.dir;spd=clamp(L.v+d*L.dir*1.5,0,L.v*1.8)}   // a child keeps up with their parent
+   p.t+=spd*p.dir*dt;const[x,z,seg]=perPt(p,p.t);p.x=x;p.z=z;p.h=[Math.PI/2,0,-Math.PI/2,Math.PI][seg]+(p.dir<0?Math.PI:0);
+   if(L){const[ox,oz]=[[0,1],[-1,0],[0,-1],[1,0]][seg];p.x+=ox*.6;p.z+=oz*.6}   // walking on the inside, next to them
+   p.cool-=dt;if(p.cool<=0&&!L&&!p.hasKid)for(const d of doorsBy[p.blk]||[])if((d.px-x)**2+(d.pz-z)**2<.6){p.cool=6;if(rand()<.5){p.door=d;goTo(p,d.x+d.nx*.35,d.z+d.nz*.35,'in')}break}}   // (a parent doesn't leave their child outside)
   const far=(p.x-pp.x)**2+(p.z-pp.z)**2>22500;p.m.visible=!far&&p.st!=='in';if(far)continue;   // people far away (hidden in the haze anyway) are not drawn or animated
   const run=animate(p.m,spd,dt);
-  p.m.position.set(p.x,(onWalk(p.x,p.z)?.3:0)+(spd?Math.abs(Math.sin(p.m.userData.ph))*(.025+run*.05):0),p.z);p.m.rotation.set(run*.2,p.h,0)}
+  p.m.position.set(p.x,(onWalk(p.x,p.z)?.3:0)+(spd?Math.abs(Math.sin(p.m.userData.ph))*(.025+run*.05)*p.m.userData.bounce:0),p.z);p.m.rotation.set(run*.2,p.h,0)}
  if(P.inside){for(const s of shop){let spd=0;                                  // shoppers stroll the aisles
    if(s.wait>0)s.wait-=dt;else{const dx=IX+s.pts[s.k][0]-s.m.position.x,dz=IZ+s.pts[s.k][1]-s.m.position.z,L=Math.hypot(dx,dz);
     if(L<.1){s.k=(s.k+1)%s.pts.length;if(rand()<.5)s.wait=rnd(1,3)}else{spd=s.v;const st=Math.min(L,spd*dt);s.m.position.x+=dx/L*st;s.m.position.z+=dz/L*st;s.m.rotation.y=Math.atan2(dx,dz)}}
@@ -1559,7 +1601,7 @@ function botsTick(dt){if(!botsOn||state!=='play'){return}if(!bots.length)botsSpa
   if(b.fresh){const o=others.get(b.id);if(o){o.x=o.tx;o.z=o.tz}b.fresh=false}}}
 
 // while developing (npm run dev) the game's state can be looked at from the browser console as window.__g
-if(import.meta.env.DEV)window.__g={camera,ladders,COINS,act,ramps,get voice(){return voice},get wanted(){return wanted},get copsOn(){return copsOn},addWanted,heat,job,startMission,setLevel(l,m){level=l;mno=m},VS,solids,floorAt,netTick,get P(){return P},others,bots,get net(){return net},get netState(){return netState},get state(){return state},get cash(){return cash},I,STOCK,LEVELS,sfx,A,buy,openShop,get cur(){return cur},doors,enter,EX,cars,peds,PS,renderer,scene,camera,keys,U,makeCar,useCar,view,draw,set day(v){dayT=v},set rain(v){rain=rainTo=v;U.wet.value=v;wxT=999},set wanted(v){wanted=v},set cash(v){cash=v},set autoQ(v){autoQ=v},get toast(){return toastEl.textContent},update,hud,look(y,p){camYaw=y;camPitch=p;lookT=clock+99}};
+if(import.meta.env.DEV)window.__g={pedMesh,swing,animate,camera,ladders,COINS,act,ramps,get voice(){return voice},get wanted(){return wanted},get copsOn(){return copsOn},addWanted,heat,job,startMission,setLevel(l,m){level=l;mno=m},VS,solids,floorAt,netTick,get P(){return P},others,bots,get net(){return net},get netState(){return netState},get state(){return state},get cash(){return cash},I,STOCK,LEVELS,sfx,A,buy,openShop,get cur(){return cur},doors,enter,EX,cars,peds,PS,renderer,scene,camera,keys,U,makeCar,useCar,view,draw,set day(v){dayT=v},set rain(v){rain=rainTo=v;U.wet.value=v;wxT=999},set wanted(v){wanted=v},set cash(v){cash=v},set autoQ(v){autoQ=v},get toast(){return toastEl.textContent},update,hud,look(y,p){camYaw=y;camPitch=p;lookT=clock+99}};
 // ---------- loop & input ----------
 const setQ=()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,[1,1.25,1.75][PS.quality]));resize()};
 let last=performance.now();
