@@ -17,6 +17,8 @@ float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))
 export interface PostState {
   /** 0 = off, 1 = medium, 2 = high */
   quality: number;
+  /** edge smoothing samples */
+  samples: number;
   /** how wet the roads are, 0..1 */
   wet: number;
   /** how fast it feels (0..1): blurs the edges of the picture */
@@ -32,7 +34,7 @@ export interface PostState {
 
 export function makePost(renderer: THREE.WebGLRenderer, canUse: boolean) {
   const S: PostState = {
-    quality: canUse ? 2 : 0, wet: 0, speed: 0, night: 0, exposure: 1,
+    quality: canUse ? 2 : 0, samples: 4, wet: 0, speed: 0, night: 0, exposure: 1,
     sunDir: new THREE.Vector3(0, 1, 0), sunCol: new THREE.Color(1, 1, 1), indoors: false, time: 0,
   };
   if (!canUse) return { state: S, render: (scene: THREE.Scene, cam: THREE.Camera) => { renderer.toneMappingExposure = S.exposure; renderer.render(scene, cam); } };
@@ -118,7 +120,8 @@ void main(){vec2 q=vUv-.5;vec3 c=texture2D(t,vUv).rgb;
  c=mix(vec3(l),c,1.1);c=mix(c,c*c*(3.-2.*c),.24);
  c*=1.-dot(q,q)*.55;
  c=mix(12.92*c,1.055*pow(max(c,vec3(.0031308)),vec3(1./2.4))-.055,step(.0031308,c));
- c+=(ign(gl_FragCoord.xy+fract(time)*61.)-.5)*(.012+.012*night);                       // a little film grain (also hides colour bands in the sky)
+ vec2 gp=fract((gl_FragCoord.xy+fract(time)*61.)*vec2(.1031,.1130));gp+=dot(gp,gp.yx+33.33);   // random, not a pattern: a pattern shows as lines when the picture is stretched
+ c+=(fract((gp.x+gp.y)*gp.x*17.)-.5)*(.012+.012*night);                       // a little film grain (also hides colour bands in the sky)
  gl_FragColor=vec4(c,1.);}`);
 
   const pass = (m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) => {
@@ -129,8 +132,9 @@ void main(){vec2 q=vUv-.5;vec3 c=texture2D(t,vUv).rgb;
   const sunV = new THREE.Vector3();
   let W = 0, H = 0;
   function size(w: number, h: number) {
-    if (W === w && H === h) return;
+    if (W === w && H === h && (main as any).samples === S.samples) return;
     W = w; H = h;
+    if ((main as any).samples !== S.samples) { (main as any).samples = S.samples; main.dispose(); }
     main.setSize(w, h);
     const half = [w >> 1, h >> 1] as const, q = [w >> 2, h >> 2] as const, e = [w >> 4, h >> 4] as const;
     aoA.setSize(...half); aoB.setSize(...half); ssr.setSize(...half);

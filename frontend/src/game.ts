@@ -16,7 +16,8 @@ import { LEVELS } from './data/missions';
 import { SHOPS, PLACE, ITEMS, STOCK } from './data/shops';
 import { setupShopTalk } from './shop/talk';
 import { makePost } from './gfx/post';
-import { U, groundLook, roomWindows, shopWindows, clothLook, lampLit, sandLook } from './gfx/materials';
+import { makeQuality, isWeak } from './gfx/quality';
+import { U, LITE, groundLook, roomWindows, shopWindows, clothLook, lampLit, sandLook } from './gfx/materials';
 import { carParts, styleOf, initWheels, addWheels, wheelsTick } from './gfx/cars';
 import { vehParts } from './gfx/vehicles';
 import { makeEffects } from './gfx/effects';
@@ -34,17 +35,23 @@ function nearPer(x0,z0,x,z){const lx=clamp(x-x0,0,S4),lz=clamp(z-z0,0,S4),d=[lz,
 // so every hex colour is converted as it is made. With ACES tone mapping the light looks like a camera photo.
 {const sh=THREE.Color.prototype.setHex;THREE.Color.prototype.setHex=function(h){sh.call(this,h);return this.convertSRGBToLinear()}}
 const scene=new THREE.Scene();
-const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});   // laptops with two graphics chips: please use the strong one
-const lowGPU=matchMedia('(pointer:coarse)').matches;   // phones and tablets: fewer pixels, simpler shadows, so it stays smooth
-renderer.setPixelRatio(Math.min(devicePixelRatio,lowGPU?1.25:1.75));renderer.shadowMap.enabled=true;renderer.shadowMap.type=lowGPU?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
+const lowGPU=matchMedia('(pointer:coarse)').matches,renderer=new THREE.WebGLRenderer({antialias:lowGPU,powerPreference:'high-performance'});   // laptops with two graphics chips: please use the strong one (computers smooth their edges in gfx/post.ts)
+const weakGPU=isWeak(renderer.getContext(),lowGPU);LITE.on=lowGPU;renderer.debug.checkShaderErrors=import.meta.env.DEV;
+// hidden things (people indoors, far cars) don't need their positions worked out
+{const u=THREE.Object3D.prototype.updateMatrixWorld;THREE.Object3D.prototype.updateMatrixWorld=function(f){if(this.visible)u.call(this,f)}}
+if(weakGPU)THREE.ShaderChunk.shadowmap_pars_fragment=THREE.ShaderChunk.shadowmap_pars_fragment.replace(/shadow = \(\s*texture2DCompare\( shadowMap, shadowCoord\.xy \+ vec2\( dx0, dy0 \)[\s\S]*?\) \* \( 1\.0 \/ 17\.0 \);/,
+ `vec2 sF=fract(shadowCoord.xy*shadowMapSize+.5),sU=shadowCoord.xy-sF*texelSize;   // 4 looks into the shadow picture instead of 17, blended: soft enough and much faster
+ shadow=mix(mix(texture2DCompare(shadowMap,sU,shadowCoord.z),texture2DCompare(shadowMap,sU+vec2(texelSize.x,0.),shadowCoord.z),sF.x),mix(texture2DCompare(shadowMap,sU+vec2(0.,texelSize.y),shadowCoord.z),texture2DCompare(shadowMap,sU+texelSize,shadowCoord.z),sF.x),sF.y);`);
+let Q=null;   // the detail level in use, see gfx/quality.ts
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=weakGPU?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
 renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
 $('game').appendChild(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(62,1,.3,1200);
 // On a phone held upright we turn the page sideways (CSS class "rot"), so the game's width is the screen's height
 const phone=matchMedia('(pointer:coarse)').matches;let VW=innerWidth,VH=innerHeight;
 const resize=()=>{const rot=phone&&innerHeight>innerWidth,r=document.documentElement;r.classList.toggle('rot',rot);r.style.setProperty('--W',innerWidth+'px');r.style.setProperty('--H',innerHeight+'px');
- VW=rot?innerHeight:innerWidth;VH=rot?innerWidth:innerHeight;renderer.setSize(VW,VH);camera.aspect=VW/VH;camera.updateProjectionMatrix()};
-addEventListener('resize',resize);resize();
+ VW=rot?innerHeight:innerWidth;VH=rot?innerWidth:innerHeight;if(Q)renderer.setPixelRatio(Math.min(devicePixelRatio,Q.pr,Math.sqrt(Q.mp*1e6/(VW*VH))));renderer.setSize(VW,VH);camera.aspect=VW/VH;camera.updateProjectionMatrix()};
+addEventListener('resize',resize);
 const hemi=new THREE.HemisphereLight(0xcfe3ff,0x7a6650,.5);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff0dd,2.6);sun.castShadow=true;sun.shadow.mapSize.set(lowGPU?1024:2048,lowGPU?1024:2048);
 sun.shadow.bias=-.0003;sun.shadow.normalBias=.04;
@@ -54,11 +61,11 @@ scene.fog=new THREE.Fog(0xf2d9b8,170,640);
 // blue overhead, warm at the horizon, a bright sun, drifting clouds, and stars at night
 const skyU={top:{value:new THREE.Color()},hor:{value:new THREE.Color()},sunC:{value:new THREE.Color()},sunD:{value:new THREE.Vector3(0,1,0)},cloud:{value:new THREE.Color()},night:{value:0},time:{value:0},cover:{value:0}};
 const skyMat=new THREE.ShaderMaterial({uniforms:skyU,side:THREE.BackSide,depthWrite:false,fog:false,
- vertexShader:'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ vertexShader:'varying vec3 vD;void main(){vD=position;gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww;}',   // always the furthest thing there is
  fragmentShader:`uniform vec3 top,hor,sunC,sunD,cloud;uniform float night,time,cover;varying vec3 vD;
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
-float fbm(vec2 p){float s=0.,a=.5;for(int k=0;k<5;k++){s+=a*vn(p);p*=2.03;a*=.5;}return s;}
+float fbm(vec2 p){float s=0.,a=.5;for(int k=0;k<${weakGPU?3:5};k++){s+=a*vn(p);p*=2.03;a*=.5;}return s;}
 void main(){vec3 d=normalize(vD);float y=max(d.y,0.);vec3 c=mix(hor,top,pow(y,.5));
  float s=max(dot(d,sunD),0.),clear=1.-cover;c+=sunC*(pow(s,1800.)*30.+pow(s,90.)*.45+pow(s,7.)*.22)*clear;
  // clouds: where the cloud is thinner towards the sun it is bright, where it is thicker it is in its own shadow
@@ -71,20 +78,30 @@ void main(){vec3 d=normalize(vD);float y=max(d.y,0.);vec3 c=mix(hor,top,pow(y,.5
  #include <tonemapping_fragment>
  #include <encodings_fragment>
 }`});
-const sky=new THREE.Mesh(new THREE.SphereGeometry(900,32,16),skyMat);sky.frustumCulled=false;sky.renderOrder=-1;scene.add(sky);
+const sky=new THREE.Mesh(new THREE.SphereGeometry(900,32,16),skyMat);sky.frustumCulled=false;sky.renderOrder=1;   // drawn last, so only where nothing stands in front of it
+scene.add(sky);
 // the same sky, small, in a scene of its own, is photographed into an "environment map":
 // shiny things (car paint, windows, the sea) reflect it, and it lights everything softly from all around
-const envScene=new THREE.Scene();envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50,32,16),skyMat));
+const envScene=new THREE.Scene();{const m=skyMat.clone();m.uniforms=skyU;m.fragmentShader=m.fragmentShader.replace(/k<\d;k\+\+/,'k<2;k++');envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50,32,16),m))}   // (softer clouds: the reflection is blurred anyway)
 // a small skyline and a dark street around it, so car paint and windows mirror a city instead of empty sky
 const envCity=[];{const add=(g,c,x,y,z)=>{const m=new THREE.MeshBasicMaterial({color:c});m.userData.c=m.color.clone();envCity.push(m);const o=new THREE.Mesh(g,m);o.position.set(x,y,z);envScene.add(o)};
  add(new THREE.CylinderGeometry(48,48,1,24),0x55534f,0,-4,0);
  for(let k=0;k<30;k++){const a=k/30*6.283+.1;if(Math.abs(Math.atan2(Math.sin(a),Math.cos(a)))<.7)continue;const h=rnd(5,17);add(new THREE.BoxGeometry(rnd(4,7),h,rnd(4,7)),pick([0xb9a58f,0x8d8f93,0xa88f7c,0xc9c0b2,0x77818c]),Math.cos(a)*34,h/2-4,Math.sin(a)*34)}}
 const pmrem=new THREE.PMREMGenerator(renderer);let envRT=null,envN=-1,envDirty=false;
-function updateEnv(n){if(Math.abs(n-envN)<.039&&!envDirty)return;envDirty=false;envN=n;for(const m of envCity)m.color.copy(m.userData.c).multiplyScalar(Math.max(.05,.62-n*.62));const old=envRT;envRT=pmrem.fromScene(envScene,.02);scene.environment=envRT.texture;if(old)old.dispose()}
+function updateEnv(n){if(Math.abs(n-envN)<.039&&!envDirty)return;envDirty=false;envN=n;for(const m of envCity)m.color.copy(m.userData.c).multiplyScalar(Math.max(.05,.62-n*.62));
+ if(!envRT){envRT=pmrem.fromScene(envScene,.02);scene.environment=envRT.texture;return}
+ // Making a new environment map in one go froze the picture for a moment every ten seconds. Now the photo is taken in
+ // one frame and each blurring step in a frame of its own; only when all is done do things start mirroring the new one.
+ if(envJobs.length)envJobs.length=0,envNew.dispose(),pmrem._pingPongRenderTarget.dispose();
+ const blur=pmrem._blur,clean=pmrem._cleanup;pmrem._blur=(...a)=>envJobs.push(a);pmrem._cleanup=()=>renderer.setRenderTarget(null);
+ try{envNew=pmrem.fromScene(envScene,.02)}finally{pmrem._blur=blur;pmrem._cleanup=clean}}
+const envJobs=[];let envNew=null;
+function envTick(){if(!envJobs.length)return;const ac=renderer.autoClear;renderer.autoClear=false;pmrem._blur(...envJobs.shift());renderer.autoClear=ac;
+ if(!envJobs.length){pmrem._cleanup(envNew);const old=envRT;envRT=envNew;scene.environment=envRT.texture;old.dispose()}renderer.setRenderTarget(null)}
 
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.85});
 const box=(w,h,d,m)=>new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
-function plane(x0,x1,z0,z1,y,m){const p=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,z1-z0),m);p.rotation.x=-Math.PI/2;p.position.set((x0+x1)/2,y,(z0+z1)/2);p.receiveShadow=true;scene.add(p);return p}
+function plane(x0,x1,z0,z1,y,m){const p=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,z1-z0),m);p.rotation.x=-Math.PI/2;p.position.set((x0+x1)/2,y,(z0+z1)/2);p.receiveShadow=true;p.renderOrder=.5;/* the ground comes after what stands on it */scene.add(p);return p}
 function tex(w,h,f,lin){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const t=new THREE.CanvasTexture(c);if(!lin)t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t}
 // A "normal map" fakes bumps: we paint heights (bright = sticks out, dark = sunk in) and turn them into
 // tiny tilts of the surface, so light catches window frames, bricks, grout and gravel as if they were 3D
@@ -220,10 +237,14 @@ function mergeG(gs){gs.forEach(withIndex);let nv=0,ni=0;for(const g of gs){nv+=g
   const I=g.index.array;for(let q=0;q<I.length;q++)idx[k+q]=I[q]+v;k+=I.length;v+=g.attributes.position.count;g.dispose()}
  const M=new THREE.BufferGeometry();M.setAttribute('position',new THREE.BufferAttribute(pos,3));M.setAttribute('normal',new THREE.BufferAttribute(nor,3));
  M.setAttribute('uv',new THREE.BufferAttribute(uv,2));M.setIndex(new THREE.BufferAttribute(idx,1));M.computeBoundingSphere();return M}
+const smalls=[];   // pieces made only of small things (door handles, plant pots, signs): not drawn when they are too far away to see
 function batcher(){const L=new Map();return{
  add(m,g,x,y,z,ry){if(ry)g.rotateY(ry);g.translate(x,y,z);// the town is cut into nine squares, so squares behind you (or outside the shadow picture) are not drawn at all
   if(!L.has(m))L.set(m,{});const q=Math.floor(x/144)*100+Math.floor(z/144),b=L.get(m);(b[q]||(b[q]=[])).push(g)},
- flush(cast,par=scene){for(const[m,b]of L)for(const q in b){const o=new THREE.Mesh(mergeG(b[q]),m);o.castShadow=cast;o.receiveShadow=true;par.add(o)}L.clear()}}}
+ flush(cast,par=scene){for(const[m,b]of L)for(const q in b){let sz=0;for(const p of b[q]){p.computeBoundingSphere();sz=Math.max(sz,p.boundingSphere.radius)}
+  const g=mergeG(b[q]),c=g.boundingSphere.center.clone(),o=new THREE.Mesh(g,m);
+  g.translate(-c.x,0,-c.z);g.computeBoundingSphere();o.position.set(c.x,0,c.z);   // each piece knows where it is, so near ones are drawn before far ones
+  o.updateMatrix();o.castShadow=cast;o.receiveShadow=true;o.matrixAutoUpdate=false;if(sz<1.1&&par===scene)smalls.push(o);par.add(o)}L.clear()}}}
 // like mergeG, but every part keeps its own colour (stored per corner, a "vertex colour")
 function mergeC(gs){gs.forEach(withIndex);let nv=0,ni=0;for(const g of gs){nv+=g.attributes.position.count;ni+=g.index.count}
  const pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),uv=new Float32Array(nv*2),col=new Float32Array(nv*3),idx=new Uint32Array(ni),fabs=gs.some(g=>g.userData.fab!==undefined)?new Float32Array(nv):null;let v=0,k=0;
@@ -266,13 +287,14 @@ function hitPost(x,z,r){const i=Math.floor(x/6),j=Math.floor(z/6);for(let a=i-1;
 function palm(x,z){post(x,z,.32);palmAt[Math.floor(rand()*PALMS.length)].push([x,z,rnd(0,6.3),rnd(.85,1.12)])}
 // ---------- the camera look: see gfx/post.ts. V switches between cinematic, balanced and fast ----------
 const pipe=makePost(renderer,!lowGPU&&renderer.capabilities.isWebGL2),PS=pipe.state;
-const draw=()=>pipe.render(scene,camera);
+const draw=()=>{if(Q.half&&(shF^=1))renderer.shadowMap.needsUpdate=true;pipe.render(scene,camera)};
 const fxp=makeEffects(scene);initWheels(scene);
-// If the picture gets choppy the game lowers the detail by itself, one small step at a time, until it is smooth again
-let autoQ=true,qStep=0,slowT=0,qn=0,qt=0;
-const QSTEPS=[()=>setPR(1.25),()=>setPR(1),()=>{PS.quality=Math.min(PS.quality,1)},()=>setPR(.8),()=>{sun.shadow.mapSize.set(1024,1024);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}},()=>{PS.quality=0}];
-function setPR(v){if(renderer.getPixelRatio()>v){renderer.setPixelRatio(v);resize()}}
-function autoQuality(dt){if(!autoQ||document.hidden||state!=='play')return;qn++;qt+=dt;if(qt<2.5)return;const fps=qn/qt;qn=qt=0;slowT=fps<42?slowT+1:0;if(slowT>=2&&qStep<QSTEPS.length){slowT=0;QSTEPS[qStep++]()}}
+// The detail level: chosen for this graphics chip, then lowered or raised by itself so driving stays smooth
+let gfxMode=3,shF=0;
+const QL=makeQuality(lowGPU,weakGPU,l=>{Q=l;PS.quality=l.post;PS.samples=l.aa;const S=sun.shadow,c=S.camera;
+ if(S.mapSize.x!==l.shadow){S.mapSize.set(l.shadow,l.shadow);if(S.map){S.map.dispose();S.map=null}}
+ c.left=c.bottom=-l.reach;c.right=c.top=l.reach;c.updateProjectionMatrix();renderer.shadowMap.autoUpdate=!l.half;renderer.shadowMap.needsUpdate=true;resize()});
+QL.start();
 // ---------- life by the sea: seagulls circling over the beach, sailboats bobbing out on the water ----------
 const gulls=[],boats=[];
 {const wing=new THREE.BufferGeometry();wing.setAttribute('position',new THREE.BufferAttribute(new Float32Array([0,0,-.12,0,0,.18,.75,.05,0]),3));wing.computeVertexNormals();
@@ -1407,7 +1429,7 @@ function update(dt){
    c.lights.forEach((l,k)=>l.visible=((clock*7|0)+k)%2===0)}
   {const wet=c.x>SHORE?seaDepth(c.x):0,gy=vehY(c.x,c.z)+(wet?Math.sin(clock*1.7+c.z)*.07*wet:0);c.gy=c.gy===undefined?gy:c.gy+(gy-c.gy)*Math.min(1,dt*13);   // the springs smooth out the kerb
    if(!(c===P.car&&c.air)){c.m.position.set(c.x,c.gy+(c.rx?1.6:0)+(c.py||0),c.z);c.m.rotation.y=c.h}
-   const far2=(c.x-pp.x)**2+(c.z-pp.z)**2;c.m.visible=far2<48400;
+   const far2=(c.x-pp.x)**2+(c.z-pp.z)**2;c.m.visible=far2<48400*Q.far*Q.far;
    if(c.kind!=='wreck'&&!c.fly&&far2<10000){const pv=c._v??c.v,ph=c._h??c.h,dv=(c.v-pv)/Math.max(dt,.004),dh=Math.atan2(Math.sin(c.h-ph),Math.cos(c.h-ph))/Math.max(dt,.004),k=Math.min(1,dt*6),wh=c.m.userData.wheels;c._v=c.v;c._h=c.h;
     // the body leans back when speeding up, dives when braking and rolls in corners; wheels turn and steer
     c.pt+=(clamp(-dv*.0022,-.04,.045)-(c.onRamp?.245:0)-c.pt)*k;c.rl+=(clamp(dh*c.v*.0021,-.05,.05)-c.rl)*k;
@@ -1433,7 +1455,7 @@ function update(dt){
    p.t+=spd*p.dir*dt;const[x,z,seg]=perPt(p,p.t);p.x=x;p.z=z;p.h=[Math.PI/2,0,-Math.PI/2,Math.PI][seg]+(p.dir<0?Math.PI:0);
    if(L){const[ox,oz]=[[0,1],[-1,0],[0,-1],[1,0]][seg];p.x+=ox*.6;p.z+=oz*.6}   // walking on the inside, next to them
    p.cool-=dt;if(p.cool<=0&&!L&&!p.hasKid)for(const d of doorsBy[p.blk]||[])if((d.px-x)**2+(d.pz-z)**2<.6){p.cool=6;if(rand()<.5){p.door=d;goTo(p,d.x+d.nx*.35,d.z+d.nz*.35,'in')}break}}   // (a parent doesn't leave their child outside)
-  const far=(p.x-pp.x)**2+(p.z-pp.z)**2>22500;p.m.visible=!far&&p.st!=='in';if(far)continue;   // people far away (hidden in the haze anyway) are not drawn or animated
+  const far=(p.x-pp.x)**2+(p.z-pp.z)**2>22500*Q.far*Q.far;p.m.visible=!far&&p.st!=='in';if(far)continue;   // people far away (hidden in the haze anyway) are not drawn or animated
   const run=animate(p.m,spd,dt);
   p.m.position.set(p.x,(onWalk(p.x,p.z)?.3:0)+(spd?Math.abs(Math.sin(p.m.userData.ph))*(.025+run*.05)*p.m.userData.bounce:0),p.z);p.m.rotation.set(run*.2,p.h,0)}
  if(P.inside){for(const s of shop){let spd=0;                                  // shoppers stroll the aisles
@@ -1466,23 +1488,27 @@ const camT=new THREE.Vector3(),look=new THREE.Vector3();
 const skyC=[[0x2a68bd,0xb7cfe6,0xfff0da],[0x33508c,0xf2a070,0xffa566],[0x050914,0x131a2e,0x9fb2ff]].map(r=>r.map(h=>new THREE.Color(h))),sunDir=new THREE.Vector3(),cA=new THREE.Color(),cB=new THREE.Color(),cW=new THREE.Color(1,1,1),lx=new THREE.Vector3(),ly=new THREE.Vector3();
 const mix3=(k,out,n)=>n<.5?out.copy(skyC[0][k]).lerp(skyC[1][k],n*2):out.copy(skyC[1][k]).lerp(skyC[2][k],(n-.5)*2);
 function skyTick(n,dt){mix3(0,skyU.top.value,n);mix3(1,skyU.hor.value,n);mix3(2,cA,n);bolt=Math.max(0,bolt-dt*3.5);{const g=skyU.hor.value,l=(g.r+g.g+g.b)/3;cB.setRGB(l*.62,l*.67,l*.74);g.lerp(cB,rain*.85);skyU.top.value.lerp(cB,rain*.8)}   // rain clouds take the colour out of the sky
- skyU.cover.value=rain;scene.fog.color.copy(skyU.hor.value);scene.fog.near=170-rain*130;scene.fog.far=640-rain*330;
+ skyU.cover.value=rain;scene.fog.color.copy(skyU.hor.value);scene.fog.near=(170-rain*130)*Q.far;scene.fog.far=(640-rain*330)*Math.max(Q.far,rain*.75);camera.far=scene.fog.far*1.06;   // nothing behind the haze is drawn
+
  const night=clamp((n-.55)*3,0,1);sunDir.set(.55,Math.max(.1,.95-Math.min(n,.6)*1.4)*(1-night)+.6*night,.35).normalize();skyU.sunD.value.copy(sunDir);   // the sun sinks; at night the light is the moon
  skyU.night.value=night;skyU.sunC.value.copy(cA).multiplyScalar(1-night);skyU.time.value+=dt;skyU.cloud.value.copy(skyU.hor.value).lerp(cW,.6*(1-night)).multiplyScalar(1-night*.8);
  sun.color.copy(cA);sun.intensity=(2.95-1.85*Math.min(1,n*1.6))*(1-night)+.35*night;sun.intensity*=1-rain*.82;hemi.color.copy(skyU.top.value).lerp(cB.setRGB(1,.93,.84),.8*(1-night)+.4*night);hemi.intensity=.52-.32*night;   // light bounced off sunny walls warms the shade
  
  PS.exposure=(.92-.02*night)*(P.inside?.6:1)+bolt*.9*(P.inside?0:1);U.night.value=clamp((n-.35)*2.2,0,1);U.day.value=Math.max(0,1-n*1.5)*(1-rain*.45);U.time.value+=dt;
- Object.assign(PS,{wet:U.wet.value,night,indoors:!!P.inside,time:skyU.time.value});PS.sunDir.copy(sunDir);PS.sunCol.copy(cA);if(Math.abs(rain-envRain)>.2){envRain=rain;envDirty=true}updateEnv(Math.round(n*25)/25)}
+ Object.assign(PS,{wet:U.wet.value,night,indoors:!!P.inside,time:skyU.time.value});PS.sunDir.copy(sunDir);PS.sunCol.copy(cA);if(Math.abs(rain-envRain)>.2){envRain=rain;envDirty=true}updateEnv(Math.round(n*25)/25);envTick()}
 let envRain=0;
 // your own headlights really light up the road at night
 const headL=new THREE.SpotLight(0xffeccb,0,70,.52,.75,1.1);scene.add(headL,headL.target);
 // Trees, lamps, benches and so on: only the ones near you or in front of the camera are sent to the graphics card
-let cullL=null;const cd=new THREE.Vector3();
+let cullL=null;const cd=new THREE.Vector3(),cullAt={x:1e9,z:0,fx:0,fz:0,w:0,far:0};
 function cullTick(){if(!cullL){cullL=[];scene.traverse(o=>{if(o.isInstancedMesh&&o.instanceMatrix.usage!==THREE.DynamicDrawUsage&&o.count>12){cullL.push({o,all:o.instanceMatrix.array.slice(),n:o.count});o.instanceMatrix.setUsage(THREE.DynamicDrawUsage)}})}
  camera.getWorldDirection(cd);const l=Math.hypot(cd.x,cd.z)||1,fx=cd.x/l,fz=cd.z/l,cx=camera.position.x,cz=camera.position.z,w=Math.tan(camera.fov*Math.PI/360)*Math.max(1,camera.aspect)*1.15;
+ // the lists are only made again when the camera has really moved or turned (there is some room to spare at the sides)
+ const cf=camera.far;if(Math.abs(cx-cullAt.x)+Math.abs(cz-cullAt.z)<3&&fx*cullAt.fx+fz*cullAt.fz>.9985&&Math.abs(w-cullAt.w)<.06&&cf===cullAt.far)return;Object.assign(cullAt,{x:cx,z:cz,fx,fz,w,far:cf});const ff=(lowGPU?cf*.62:cf)**2,near=(Q.reach*1.15)**2;
+ for(const o of smalls)o.visible=Math.hypot(o.position.x-cx,o.position.z-cz)-o.geometry.boundingSphere.radius<240*Q.far;
  for(const{o,all,n}of cullL){const a=o.instanceMatrix.array;let k=0;for(let i=0;i<n;i++){const j=i*16,dx=all[j+12]-cx,dz=all[j+14]-cz,f=dx*fx+dz*fz,d2=dx*dx+dz*dz;
-   if(d2<4900||(f>0&&d2<160000&&Math.abs(dx*fz-dz*fx)<f*w+7)){for(let q=0;q<16;q++)a[k*16+q]=all[j+q];k++}}
-  o.count=k;o.visible=k>0;o.instanceMatrix.needsUpdate=true}}
+   if(d2<near||(f>-4&&d2<ff&&Math.abs(dx*fz-dz*fx)<Math.max(0,f)*w+12)){for(let q=0;q<16;q++)a[k*16+q]=all[j+q];k++}}
+  o.count=k;o.visible=k>0;o.instanceMatrix.updateRange.count=k*16;if(k)o.instanceMatrix.needsUpdate=true}}
 const camN={on:false,p:new THREE.Vector3(),f:60};   // where the normal camera is while the film shot is on
 function view(dt,gd=dt){if(camN.on){camera.position.copy(camN.p);camera.fov=camN.f}const n=.5-.5*Math.cos(dayT*Math.PI*2);
  skyTick(n,dt);
@@ -1491,7 +1517,7 @@ function view(dt,gd=dt){if(camN.on){camera.position.copy(camN.p);camera.fov=camN
  seaU.uT.value=shoreU.t.value=skyU.time.value;shoreU.light.value=.3+sun.intensity*.27;   // waves move with the clock; the shore gets darker at night
  const car=P.mode==='car',t=car?P.car:P,d=car?VT[P.car.t].cam:P.inside?3.6:4.1,h=car?VT[P.car.t].camH:P.inside?2.4:2.35;
  // the shadow picture only moves in whole-pixel steps, so shadow edges don't shimmer while you move
- {const px=120/sun.shadow.mapSize.x,ah=car?P.car.h:P.h,fwd=car?18:10,sx0=t.x+Math.sin(ah)*fwd,sz0=t.z+Math.cos(ah)*fwd;lx.set(sunDir.z,0,-sunDir.x).normalize();ly.crossVectors(sunDir,lx);
+ {const px=2*Q.reach/sun.shadow.mapSize.x,ah=car?P.car.h:P.h,fwd=(car?18:10)*Q.reach/60,sx0=t.x+Math.sin(ah)*fwd,sz0=t.z+Math.cos(ah)*fwd;lx.set(sunDir.z,0,-sunDir.x).normalize();ly.crossVectors(sunDir,lx);
   const a=Math.round((sx0*lx.x+sz0*lx.z)/px)*px-(sx0*lx.x+sz0*lx.z),b=Math.round((sx0*ly.x+sz0*ly.z)/px)*px-(sx0*ly.x+sz0*ly.z),cx=sx0+lx.x*a+ly.x*b,cy=ly.y*b,cz=sz0+lx.z*a+ly.z*b;
   sun.position.set(cx+sunDir.x*200,cy+sunDir.y*200,cz+sunDir.z*200);sun.target.position.set(cx,cy,cz)}
  headL.intensity=car&&!VT[P.car.t].pedal?U.night.value*2.6:0;if(headL.intensity){const q=P.car,s=Math.sin(q.h),k=Math.cos(q.h),L=VT[q.t].len+.1;headL.position.set(q.x+s*L,.9+(q.gy||0),q.z+k*L);headL.target.position.set(q.x+s*(L+14),0,q.z+k*(L+14))}
@@ -1650,11 +1676,11 @@ function botsTick(dt){if(!botsOn||state!=='play'){return}if(!bots.length)botsSpa
   if(b.fresh){const o=others.get(b.id);if(o){o.x=o.tx;o.z=o.tz}b.fresh=false}}}
 
 // while developing (npm run dev) the game's state can be looked at from the browser console as window.__g
-if(import.meta.env.DEV)window.__g={pedMesh,swing,animate,camera,ladders,COINS,act,ramps,get voice(){return voice},get wanted(){return wanted},get copsOn(){return copsOn},addWanted,heat,job,startMission,setLevel(l,m){level=l;mno=m},VS,floorAt,netTick,get P(){return P},others,bots,get net(){return net},get netState(){return netState},get state(){return state},get cash(){return cash},I,STOCK,LEVELS,sfx,A,buy,openShop,get cur(){return cur},doors,enter,EX,CINE,launch,solids,postG,hit,fxp,ppos,cars,peds,PS,renderer,scene,camera,keys,U,makeCar,useCar,view,draw,set day(v){dayT=v},set rain(v){rain=rainTo=v;U.wet.value=v;wxT=999},set wanted(v){wanted=v},set cash(v){cash=v},set autoQ(v){autoQ=v},get toast(){return toastEl.textContent},update,hud,look(y,p){camYaw=y;camPitch=p;lookT=clock+99}};
+if(import.meta.env.DEV)window.__g={smalls,pedMesh,swing,animate,camera,ladders,COINS,act,ramps,get voice(){return voice},get wanted(){return wanted},get copsOn(){return copsOn},addWanted,heat,job,startMission,setLevel(l,m){level=l;mno=m},VS,floorAt,netTick,get P(){return P},others,bots,get net(){return net},get netState(){return netState},get state(){return state},get cash(){return cash},I,STOCK,LEVELS,sfx,A,buy,openShop,get cur(){return cur},doors,enter,EX,CINE,launch,solids,postG,hit,fxp,ppos,cars,peds,PS,renderer,scene,camera,keys,U,makeCar,useCar,view,draw,set day(v){dayT=v},set rain(v){rain=rainTo=v;U.wet.value=v;wxT=999},set wanted(v){wanted=v},set cash(v){cash=v},get QL(){return QL},get Q(){return Q},get toast(){return toastEl.textContent},update,hud,look(y,p){camYaw=y;camPitch=p;lookT=clock+99}};
 // ---------- loop & input ----------
-const setQ=()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,[1,1.25,1.75][PS.quality]));resize()};
 let last=performance.now();
-function frame(now){autoQuality(Math.min(.5,(now-last)/1000));const dt=Math.min(.05,(now-last)/1000);last=now;const gd=state==='play'?dt*CINE.scale(dt):dt;if(state==='play'){update(gd);audioTick()}else if(A.loops)A.loops(0,0,0);if(state==='title')view(dt*.2);else view(dt,gd);hud();draw();requestAnimationFrame(frame)}
+let idle=0;
+function frame(now){if(state==='play'&&!document.hidden&&!CINE.on)QL.tick(Math.min(.25,(now-last)/1000));const dt=Math.min(.05,(now-last)/1000);last=now;const gd=state==='play'?dt*CINE.scale(dt):dt;if(state==='play'){update(gd);audioTick()}else if(A.loops)A.loops(0,0,0);if(state==='title')view(dt*.2);else view(dt,gd);hud();if(state!=='pause'||idle++%8===0)draw();requestAnimationFrame(frame)}
 const setPause=p=>{if(state==='title')return;if(p){trophies();save()}state=p?'pause':'play';$('pause').hidden=!p;if(A.ctx)p?A.ctx.suspend():A.ctx.resume()};
 addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.repeat)return;
  if(CINE.on&&state==='play'&&['Space','Enter','KeyE'].includes(e.code)){CINE.end();return}   // skip the slow motion
@@ -1672,7 +1698,7 @@ addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;if
   {const n=+e.key;if(n>=1&&n<=CHAT.length)chat(CHAT[n-1])}
   if(e.code==='KeyB')toggleBots();if(e.code==='KeyK')toggleCops();
   if(e.code==='KeyY')toggleMic();
-  if(e.code==='KeyV'&&!lowGPU){autoQ=false;PS.quality=(PS.quality+2)%3;setQ();toast(['Graphics: fast','Graphics: balanced','Graphics: cinematic'][PS.quality])}
+  if(e.code==='KeyV'&&!lowGPU){gfxMode=(gfxMode+1)%4;if(gfxMode===3){QL.auto=true;toast('Graphics: automatic')}else{QL.set([4,2,0][gfxMode]);toast(['Graphics: fast','Graphics: balanced','Graphics: cinematic'][gfxMode])}}
   if(e.code==='KeyT')talk();
   if(e.code==='KeyG'&&P.mode==='foot'){const ids=Object.keys(HEROES);makePlayer(ids[(ids.indexOf(P.who)+1)%ids.length]);toast('Playing as '+HEROES[P.who].name)}
   if(e.code==='KeyM'){A.on=!A.on;if(!A.on&&window.speechSynthesis)speechSynthesis.cancel();toast(A.on?'Sound on':'Sound muted')}}

@@ -13,6 +13,9 @@ export const U = {
   time: { value: 0 },
 };
 
+/** Phones: leave out the finest details of the asphalt (nobody sees them on a small screen, and they cost a lot). */
+export const LITE = { on: false };
+
 const NOISE = `
 float nbH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float nbN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(nbH(i),nbH(i+vec2(1.,0.)),f.x),mix(nbH(i+vec2(0.,1.)),nbH(i+vec2(1.,1.)),f.x),f.y);}
@@ -69,6 +72,11 @@ const ROAD = `
     col=base*vec3(2.5,2.45,2.3)*(.88+.24*nbN(vWp.xz*2.5))*(1.-jt*.55)*(1.-wl*.3)*(.94+gr*.12);nbR=.82;
     if(across>6.66&&across<6.96&&((s>12.&&s<12.9)||(s>26.5&&s<27.4))){col=base*mix(.12,1.1,step(.45,fract(al*14.)));nbR=.42;}}}
   diffuseColor.rgb=col;}`;
+const ROAD_LITE = `
+ {${STREET}
+  float gr=nbH(floor(vWp.xz*38.));diffuseColor.rgb*=.94+gr*.12;nbR=.7;
+  if(across<7.05){diffuseColor.rgb*=(1.-tr*.12);nbR=.7-tr*.18;
+   if(across>6.6){diffuseColor.rgb*=vec3(2.4,2.35,2.2);nbR=.82;}}}`;
 /** Painted lines wear off: patchy, and most where tyres run over them (the asphalt shows through). */
 const PAINT = `
  {${STREET}
@@ -82,7 +90,7 @@ export function groundLook<T extends THREE.MeshStandardMaterial>(m: T, stain = 0
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
  float nbA=nbN(vWp.xz*.045)*.6+nbN(vWp.xz*.19)*.4,nbB=nbN(vWp.xz*1.3);diffuseColor.rgb*=1.+(nbA-.5)*${stain.toFixed(2)}+(nbB-.5)*${(stain * 0.35).toFixed(2)};
- float nbR=.7;${road ? ROAD : ''}${paint ? PAINT : ''}
+ float nbR=.7;${road ? (LITE.on ? ROAD_LITE : ROAD) : ''}${paint ? PAINT : ''}
  float nbP=smoothstep(.42,.62,nbN(vWp.xz*.16)*.7+nbN(vWp.xz*.5)*.3)*uWet;diffuseColor.rgb*=1.-uWet*.42-nbP*.2;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor*nbR/.7,mix(.42,.06,nbP),uWet);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=normalize(mix(normal,geometryNormal,nbP*.92));')

@@ -311,6 +311,8 @@ export function wheelsTick(scene: THREE.Scene, eye: THREE.Vector3): void {
     }
   }
   tyres.count = rims.count = rotors.count = calipers.count = n;
-  for (const m of [tyres, rims, rotors, calipers]) m.instanceMatrix.needsUpdate = true;
+  if (!n) return;
+  for (const m of [tyres, rims, rotors, calipers]) { m.instanceMatrix.updateRange.count = n * 16; m.instanceMatrix.needsUpdate = true; }
+  rims.instanceColor!.updateRange.count = calipers.instanceColor!.updateRange.count = n * 3;
   rims.instanceColor!.needsUpdate = calipers.instanceColor!.needsUpdate = true;
 }
